@@ -1,27 +1,21 @@
 include(FetchContent)
 
-if(logicblocks_BUILD_RENDERER)
-    FetchContent_Declare(
-        IAGHI
-        GIT_REPOSITORY https://github.com/IASoft-PVT-LTD/IAGHI.git
-        GIT_TAG        8da163dab512f010c4f08c2a5d8bf3de4c1c29bd
-        OVERRIDE_FIND_PACKAGE
-    )
-    set(IAGHI_BUILD_UTILS OFF CACHE BOOL "" FORCE)
-    set(IAGHI_BUILD_UTILS_GLSL OFF CACHE BOOL "" FORCE)
-    set(IAGHI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(IAGHI)
-endif()
+FetchContent_Declare(
+    IAGHI
+    GIT_REPOSITORY https://github.com/IASoft-PVT-LTD/IAGHI.git
+    GIT_TAG        8da163dab512f010c4f08c2a5d8bf3de4c1c29bd
+    OVERRIDE_FIND_PACKAGE
+)
+set(IAGHI_BUILD_UTILS OFF CACHE BOOL "" FORCE)
+set(IAGHI_BUILD_UTILS_GLSL OFF CACHE BOOL "" FORCE)
+set(IAGHI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+FetchContent_MakeAvailable(IAGHI)
 
 set(IAVis_BUILD_CORE ON CACHE BOOL "" FORCE)
 set(IAVis_BUILD_3D OFF CACHE BOOL "" FORCE)
 set(IAVis_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(IAVis_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-if(logicblocks_BUILD_RENDERER)
-    set(IAVis_BUILD_CANVAS2D ON CACHE BOOL "" FORCE)
-else()
-    set(IAVis_BUILD_CANVAS2D OFF CACHE BOOL "" FORCE)
-endif()
+set(IAVis_BUILD_CANVAS2D ON CACHE BOOL "" FORCE)
 
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/../../IAVis/CMakeLists.txt")
     message(STATUS "logicblocks: Using local IAVis checkout at ${CMAKE_CURRENT_LIST_DIR}/../../IAVis")

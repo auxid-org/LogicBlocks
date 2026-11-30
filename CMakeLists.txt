@@ -24,7 +24,6 @@ endif()
 auxid_setup_project()
 
 option(LogicBlocks_BUILD_TESTS "Build unit tests" ${LogicBlocks_IS_TOP_LEVEL})
-option(logicblocks_BUILD_RENDERER "Build renderer" ${EMSCRIPTEN})
 
 include(cmake/find_deps.cmake)
 

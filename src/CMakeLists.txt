@@ -9,7 +9,7 @@ target_sources(LogicBlocks
             modules/LogicBlocks.cppm
 )
 
-target_link_libraries(LogicBlocks PUBLIC libauxid)
+target_link_libraries(LogicBlocks PUBLIC libauxid IAVisCore IAVisCanvas2D IAGHI)
 set_target_properties(LogicBlocks PROPERTIES CXX_SCAN_FOR_MODULES ON)
 
 if(EMSCRIPTEN)
@@ -19,7 +19,7 @@ if(EMSCRIPTEN)
     add_executable(LogicBlocks_wasm
         "${LogicBlocks_ROOT}/wasm/wasm_entry.cpp"
     )
-    target_link_libraries(LogicBlocks_wasm PRIVATE LogicBlocks libauxid)
+    target_link_libraries(LogicBlocks_wasm PRIVATE LogicBlocks)
     set_target_properties(LogicBlocks_wasm PROPERTIES
         CXX_SCAN_FOR_MODULES ON
         SUFFIX ".mjs"

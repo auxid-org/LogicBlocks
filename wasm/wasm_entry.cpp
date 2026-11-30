@@ -4,6 +4,7 @@
 #include <emscripten.h>
 
 import auxid;
+import iaghi;
 import LogicBlocks;
 
 using namespace au;
