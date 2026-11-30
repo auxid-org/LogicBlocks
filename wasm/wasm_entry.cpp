@@ -1,5 +1,6 @@
 #include <auxid/macros.hpp>
 
+#include <cstdio>
 #include <emscripten.h>
 
 import auxid;
@@ -27,8 +28,11 @@ extern "C"
   EMSCRIPTEN_KEEPALIVE auto logicblocks_init() -> i32
   {
     ensure_initialized();
+    printf("Hello from LogicBlocks\n");
     return 0;
   }
 
-  // TODO: Add exported WASM C ABI functions
+  EMSCRIPTEN_KEEPALIVE auto logicblocks_canvas_resize(u32 width, u32 height) -> void
+  {
+  }
 } // extern "C"
