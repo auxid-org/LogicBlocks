@@ -5,5 +5,10 @@
     "C_Cpp.codeAnalysis.clangTidy.useBuildPath": false,
     "C_Cpp.codeAnalysis.clangTidy.config": "",
     "C_Cpp.clang_format_fallbackStyle": "Microsoft",
-    "cmake.copyCompileCommands": "${workspaceFolder}/compile_commands.json"
+    "cmake.copyCompileCommands": "${workspaceFolder}/compile_commands.json",
+    "clangd.path": "/opt/homebrew/opt/llvm/bin/clangd",
+    "clangd.arguments": [
+        "--experimental-modules-support",
+        "--query-driver=/opt/homebrew/**/em++"
+    ]
 }
