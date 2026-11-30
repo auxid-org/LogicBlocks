@@ -1,0 +1,39 @@
+add_library(LogicBlocks STATIC
+    cpp/LogicBlocks.cpp
+)
+
+target_sources(LogicBlocks
+    PUBLIC FILE_SET project_modules TYPE CXX_MODULES
+        BASE_DIRS "${CMAKE_CURRENT_LIST_DIR}/modules"
+        FILES
+            modules/LogicBlocks.cppm
+)
+
+target_link_libraries(LogicBlocks PUBLIC libauxid)
+set_target_properties(LogicBlocks PROPERTIES CXX_SCAN_FOR_MODULES ON)
+
+if(EMSCRIPTEN)
+    target_compile_options(LogicBlocks PUBLIC -msimd128 -pthread)
+    target_link_options(LogicBlocks PUBLIC -pthread)
+
+    add_executable(LogicBlocks_wasm
+        "${LogicBlocks_ROOT}/wasm/wasm_entry.cpp"
+    )
+    target_link_libraries(LogicBlocks_wasm PRIVATE LogicBlocks libauxid)
+    set_target_properties(LogicBlocks_wasm PROPERTIES
+        CXX_SCAN_FOR_MODULES ON
+        SUFFIX ".mjs"
+    )
+    target_link_options(LogicBlocks_wasm PRIVATE
+        -sMODULARIZE=1
+        -sEXPORT_ES6=1
+        -sEXPORT_NAME=createLogicBlocksModule
+        -sALLOW_MEMORY_GROWTH=1
+        -sINITIAL_MEMORY=134217728
+        -sMAXIMUM_MEMORY=2147483648
+        -sSTACK_SIZE=2097152
+        -sNO_EXIT_RUNTIME=1
+        -sENVIRONMENT=web,worker
+        "-sEXPORTED_RUNTIME_METHODS=['HEAPU8','HEAPU32','HEAPF32','UTF8ToString','stringToUTF8','lengthBytesUTF8']"
+    )
+endif()
