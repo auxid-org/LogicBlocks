@@ -36,7 +36,18 @@
         const canvas = document.getElementById("canvas");
         const mod = await createLogicBlocksModule({ canvas });
 
-        mod._logicblocks_init();
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+        const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+
+        const canvasSelector = "canvas";
+        const byteLen = mod.lengthBytesUTF8(canvasSelector) + 1;
+        const ptr = mod._lb_alloc(byteLen);
+        mod.stringToUTF8(canvasSelector, ptr, byteLen);
+
+        mod._logicblocks_init(ptr, w, h, canvas.clientWidth, canvas.clientHeight, dpr);
+
+        mod._lb_free(ptr);
 
         function syncSize() {
             const dpr = window.devicePixelRatio || 1;
