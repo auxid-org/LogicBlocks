@@ -3,7 +3,7 @@ include(FetchContent)
 FetchContent_Declare(
     IAGHI
     GIT_REPOSITORY https://github.com/IASoft-PVT-LTD/IAGHI.git
-    GIT_TAG        8da163dab512f010c4f08c2a5d8bf3de4c1c29bd
+    GIT_TAG        ad04f6b56c0ea87e95b9e102ff8bc04bc3c56f95
     OVERRIDE_FIND_PACKAGE
 )
 set(IAGHI_BUILD_UTILS OFF CACHE BOOL "" FORCE)
@@ -24,7 +24,7 @@ else()
     FetchContent_Declare(
         IAVis
         GIT_REPOSITORY https://github.com/auxid-org/IAVis.git
-        GIT_TAG        2fea17f5473e6dafc788646c3daebd69bceb951a
+        GIT_TAG        04d1af974b92b3c7545e24597101b9f49c8fd74a
         OVERRIDE_FIND_PACKAGE
     )
     FetchContent_MakeAvailable(IAVis)
