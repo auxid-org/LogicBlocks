@@ -12,10 +12,10 @@ let lb_initialized = false;
 const mod = await loadWasmModule("LogicBlocks_wasm", createLogicBlocksModule, { canvas });
 globalThis.lb = mod;
 
-watchCanvasSize(canvas, (fbW, fbH, _cssW, _cssH, dpr) => {
+watchCanvasSize(canvas, (fbW, fbH, cssW, cssH, dpr) => {
     if (!lb_initialized) {
         withCString(mod, "canvas", (ptr) => {
-            mod._lb_initialize(ptr, 1280, 720, 1280, 720, 1.0);
+            mod._lb_initialize(ptr, fbW, fbH, cssW, cssH, dpr);
             lb_initialized = true;
         }, {
             alloc: mod._lb_alloc,
