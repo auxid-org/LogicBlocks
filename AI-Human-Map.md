@@ -10,7 +10,7 @@ This file records which parts of LogicBlocks were written by people and which by
 | --- | --- | --- | --- | --- |
 | Whole repository, 1,841 lines | **69.3%** | 30.7% | 0.0% | **30.7%** |
 | Library only, 11 lines | **100.0%** | 0.0% | 0.0% | **0.0%** |
-| AI commits | | 5 | 1 | 6 |
+| AI commits | | 5 | 2 | 7 |
 
 The first commit marked as AI is from 2026-12-03. Percentages are rounded and may not add up to exactly 100.
 
@@ -82,6 +82,7 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
+| `6145ad1` | 2026-12-03 | Gemini 4 Neon + Claude Opus 5.5 | I-A-S | [MAINTAIN]: Replace Logo With Flat-Wire Version |
 | `e92db49` | 2026-12-03 | Gemini 4 Neon + Claude Opus 5.5 | I-A-S | [MAINTAIN]: Add Logo |
 | `6a4fdfd` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [DEPS]: Bump libauxid, Pin IAGHI and IAVis, Keep IAGHI Utils On Desktop |
 | `5ade5a6` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [MAINTAIN]: Rewrite README, Tagline "The Visual Logic Engine" |
