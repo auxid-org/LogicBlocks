@@ -6,11 +6,12 @@ class App extends Component {
   private readonly lb = new LogicBlocks();
   private readonly canvasRef = createRef<HTMLCanvasElement>()
 
-  async componentDidMount(): Promise<void> {
+  componentDidMount(): void {
     const canvas = this.canvasRef.current;
     if (!canvas) return;
 
-    await this.lb.initialize(canvas);
+    // LogicBlocks logs the failure itself; catching here keeps it from becoming an unhandled rejection.
+    this.lb.initialize(canvas).catch(() => {});
   }
 
   componentWillUnmount(): void {
@@ -18,7 +19,8 @@ class App extends Component {
   }
 
   render() {
-    return <canvas id="canvas" ref={this.canvasRef}></canvas>
+    // No id: LogicBlocks assigns a unique one and passes that selector to the renderer.
+    return <canvas ref={this.canvasRef}></canvas>
   }
 }
 

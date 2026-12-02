@@ -1,75 +1,128 @@
+// Must be a full URL: Vite's dev server rewrites "/..." dynamic imports to "...?import" and then
+// refuses to serve public/ files that way ("Failed to load url"). Absolute URLs pass through untouched.
 const MODULE_URL = new URL(`${import.meta.env.BASE_URL}LogicBlocks_wasm.mjs`, window.location.origin).href;
 
-export type LogicBlocksModule = any;
+// Caps the framebuffer on high-density screens so it stays a reasonable size.
+const MAX_DPR = 2.0;
+
+// The subset of the Emscripten module this wrapper calls.
+export interface LogicBlocksModule {
+    _lb_alloc(n: number): number;
+    _lb_free(ptr: number): void;
+    _lb_initialize(selector: number, fbW: number, fbH: number, cssW: number, cssH: number, dpr: number): void;
+    _c2d_resize(fbW: number, fbH: number, dpr: number): void;
+    lengthBytesUTF8(text: string): number;
+    stringToUTF8(text: string, ptr: number, maxBytes: number): void;
+}
+
+interface FramebufferSize {
+    cssW: number;
+    cssH: number;
+    fbW: number;
+    fbH: number;
+    dpr: number;
+}
+
+let nextCanvasId = 0;
 
 export class LogicBlocks {
-    _pending: Promise<LogicBlocksModule> | null = null;
-    _canvas: HTMLCanvasElement | null = null;
-    _mod: LogicBlocksModule | null = null;
+    private _pending: Promise<LogicBlocksModule> | null = null;
+    private _canvas: HTMLCanvasElement | null = null;
+    private _mod: LogicBlocksModule | null = null;
+    private _observer: ResizeObserver | null = null;
 
-    async initialize(canvas: HTMLCanvasElement): Promise<void> {
+    // Loads the module and starts the renderer once; attaches resize tracking on every call, so it
+    // pairs with dispose() (React StrictMode mounts, disposes and mounts again in dev).
+    async initialize(canvas: HTMLCanvasElement): Promise<LogicBlocksModule> {
+        if (this._canvas && this._canvas !== canvas)
+            throw new Error("LogicBlocks: already bound to a different canvas");
+
         if (!this._pending) {
-            this._pending = (async () => {
-                const { default: createLogicBlocksModule } = await import(/* @vite-ignore */ MODULE_URL);
-                this._mod = await createLogicBlocksModule();
-
-                this._canvas = canvas;
-
-                const rect = this._canvas.getBoundingClientRect();
-                this._with_c_string("canvas", (ptr: any) => {
-                    const dpr = Math.min(window.devicePixelRatio || 1, 2.0);
-                    const w = Math.max(1, rect.width);
-                    const h = Math.max(1, rect.height);
-                    const fbW = Math.max(1, Math.round(w * dpr));
-                    const fbH = Math.max(1, Math.round(h * dpr));
-                    this._mod._lb_initialize(ptr, fbW, fbH, w, h, dpr);
-                });
-
-                const obs = new ResizeObserver((entries) => {
-                    if (entries.length === 0) return;
-                    const cr = entries[0].contentRect;
-                    this._on_resize(cr.width, cr.height);
-                });
-                obs.observe(this._canvas);
-
-                return () => obs.disconnect();
-            })();
-            this._pending.catch(() => { this._pending = null; });
+            this._pending = this._load_and_start(canvas);
+            this._pending.catch((err) => {
+                console.error("LogicBlocks: failed to initialize", err);
+                this._pending = null;
+                this._canvas = null;
+                this._mod = null;
+            });
         }
+        const mod = await this._pending;
+
+        this._observer?.disconnect();
+        this._observer = new ResizeObserver((entries) => {
+            const entry = entries[entries.length - 1];
+            if (entry) this._on_resize(entry.contentRect.width, entry.contentRect.height);
+        });
+        this._observer.observe(canvas);
+
+        return mod;
     }
 
-    dispose() {
-
+    dispose(): void {
+        this._observer?.disconnect();
+        this._observer = null;
     }
 
-    _on_resize(cssW: number, cssH: number) {
-        if (!this._canvas) return;
+    private async _load_and_start(canvas: HTMLCanvasElement): Promise<LogicBlocksModule> {
+        this._canvas = canvas;
+        if (!navigator.gpu)
+            throw new Error("WebGPU unavailable (navigator.gpu is missing)");
 
-        const dpr = Math.min(window.devicePixelRatio || 1, 2.0);
+        const { default: createLogicBlocksModule } = await import(/* @vite-ignore */ MODULE_URL);
+        const mod: LogicBlocksModule = await createLogicBlocksModule();
+        this._mod = mod;
+
+        const rect = canvas.getBoundingClientRect();
+        const size = this._apply_size(rect.width, rect.height);
+        // C++ copies the selector, so the temporary string can be freed right after the call.
+        this._with_c_string(this._selector_for(canvas), (ptr) =>
+            mod._lb_initialize(ptr, size.fbW, size.fbH, size.cssW, size.cssH, size.dpr));
+        return mod;
+    }
+
+    // Gives the canvas a page-unique id (unless it already has one) and returns a selector for it.
+    private _selector_for(canvas: HTMLCanvasElement): string {
+        if (!canvas.id) {
+            let id: string;
+            do id = `logicblocks-canvas-${nextCanvasId++}`;
+            while (document.getElementById(id));
+            canvas.id = id;
+        }
+        return `#${CSS.escape(canvas.id)}`;
+    }
+
+    private _on_resize(cssW: number, cssH: number): void {
+        if (!this._canvas || !this._mod) return;
+        const size = this._apply_size(cssW, cssH);
+        this._mod._c2d_resize(size.fbW, size.fbH, size.dpr);
+    }
+
+    // Computes the framebuffer size for a CSS size and applies it to the canvas element.
+    private _apply_size(cssW: number, cssH: number): FramebufferSize {
+        const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
         const w = Math.max(1, cssW);
         const h = Math.max(1, cssH);
         const fbW = Math.max(1, Math.round(w * dpr));
         const fbH = Math.max(1, Math.round(h * dpr));
-        if (this._canvas.width !== fbW || this._canvas.height !== fbH) {
-            this._canvas.width = fbW;
-            this._canvas.height = fbH;
+        const canvas = this._canvas;
+        if (canvas && (canvas.width !== fbW || canvas.height !== fbH)) {
+            canvas.width = fbW;
+            canvas.height = fbH;
         }
-
-        this._mod._c2d_resize(fbW, fbH, dpr);
+        return { cssW: w, cssH: h, fbW, fbH, dpr };
     }
 
-    _with_c_string(text: string, fn: (ptr: any) => void) {
-        if (!this._mod) return;
+    private _with_c_string<T>(text: string, fn: (ptr: number) => T): T {
+        const mod = this._mod;
+        if (!mod) throw new Error("LogicBlocks: module not loaded");
 
-        const bytes = this._mod.lengthBytesUTF8(text) + 1;
-        const ptr = this._mod._lb_alloc(bytes);
-
+        const bytes = mod.lengthBytesUTF8(text) + 1;
+        const ptr = mod._lb_alloc(bytes);
         try {
-            this._mod.stringToUTF8(text, ptr, bytes);
+            mod.stringToUTF8(text, ptr, bytes);
             return fn(ptr);
         } finally {
-            this._mod._lb_free(ptr);
+            mod._lb_free(ptr);
         }
     }
-};
-
+}
