@@ -18,6 +18,7 @@ else()
     if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/libauxid/CMakeLists.txt")
         message(FATAL_ERROR "LibAuxid submodule missing! Run: git submodule update --init --recursive")
     endif()
+    set(AUXID_WASM_THREADS OFF CACHE BOOL "" FORCE)
     add_subdirectory(libauxid)
 endif()
 

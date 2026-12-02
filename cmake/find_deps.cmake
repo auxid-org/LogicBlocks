@@ -3,11 +3,17 @@ include(FetchContent)
 FetchContent_Declare(
     IAGHI
     GIT_REPOSITORY https://github.com/IASoft-PVT-LTD/IAGHI.git
-    GIT_TAG        ad04f6b56c0ea87e95b9e102ff8bc04bc3c56f95
+    GIT_TAG        961708e8a9efdec5d653f0418dac5055e11a8d52
     OVERRIDE_FIND_PACKAGE
 )
-set(IAGHI_BUILD_UTILS OFF CACHE BOOL "" FORCE)
-set(IAGHI_BUILD_UTILS_GLSL OFF CACHE BOOL "" FORCE)
+# Canvas2D compiles its GLSL shaders with IAGHI's utils on desktop. WebGPU uses WGSL and needs neither.
+if(EMSCRIPTEN)
+    set(IAGHI_BUILD_UTILS OFF CACHE BOOL "" FORCE)
+    set(IAGHI_BUILD_UTILS_GLSL OFF CACHE BOOL "" FORCE)
+else()
+    set(IAGHI_BUILD_UTILS ON CACHE BOOL "" FORCE)
+    set(IAGHI_BUILD_UTILS_GLSL ON CACHE BOOL "" FORCE)
+endif()
 set(IAGHI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(IAGHI)
 
@@ -24,7 +30,7 @@ else()
     FetchContent_Declare(
         IAVis
         GIT_REPOSITORY https://github.com/auxid-org/IAVis.git
-        GIT_TAG        04d1af974b92b3c7545e24597101b9f49c8fd74a
+        GIT_TAG        84b98cb78ef36e8d730548f6cb231def41a68cd5
         OVERRIDE_FIND_PACKAGE
     )
     FetchContent_MakeAvailable(IAVis)
