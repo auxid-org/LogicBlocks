@@ -7,11 +7,11 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-export module LogicBlocks;
+export module logicblocks;
 
 export import auxid;
+export import logicblocks.types;
 
 export namespace lb
 {
-  // TODO: Add module declarations
 }

@@ -16,7 +16,7 @@
 
 import auxid;
 import iavis.canvas2d;
-import LogicBlocks;
+import logicblocks;
 
 using namespace au;
 using namespace lb;
@@ -26,12 +26,6 @@ namespace
 {
   constexpr u32 COLS = 60u;
   constexpr u32 ROWS = 50u;
-  constexpr f32 CARD_W = 180.0f;
-  constexpr f32 CARD_H = 96.0f;
-  constexpr f32 GAP_X = 120.0f;
-  constexpr f32 GAP_Y = 70.0f;
-  constexpr f32 PORT_Y = 58.0f;
-  constexpr u32 MAX_GLYPHS = 65536u;
 
   struct App
   {

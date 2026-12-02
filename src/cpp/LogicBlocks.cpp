@@ -7,9 +7,8 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-module LogicBlocks;
+module logicblocks;
 
 namespace lb
 {
-  // TODO: Add module implementations
 }
