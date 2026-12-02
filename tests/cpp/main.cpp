@@ -30,9 +30,12 @@ int main(int argc, char *argv[])
 
   auxid::MainThreadGuard _main_thread_guard;
 
-  std::cout << console::GREEN << "\n================================\n";
-  std::cout << "   LogicBlocks - Unit Test Suite\n";
-  std::cout << "================================\n" << console::RESET << "\n";
+  detail::write_stdout(console::GREEN);
+  detail::write_stdout("\n================================\n");
+  detail::write_stdout("   LogicBlocks - Unit Test Suite\n");
+  detail::write_stdout("================================\n");
+  detail::write_stdout(console::RESET);
+  detail::write_stdout("\n");
 
   return test::TestRegistry::run_all();
 }

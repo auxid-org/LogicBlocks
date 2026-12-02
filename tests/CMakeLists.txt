@@ -1,7 +1,5 @@
 set(SRC_FILES
     "cpp/main.cpp"
-
-    "cpp/sample_test.cpp"
 )
 
 add_executable(TestSuite ${SRC_FILES})
