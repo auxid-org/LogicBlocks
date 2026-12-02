@@ -13,8 +13,7 @@ target_link_libraries(LogicBlocks PUBLIC libauxid IAVisCore IAVisCanvas2D IAGHI)
 set_target_properties(LogicBlocks PROPERTIES CXX_SCAN_FOR_MODULES ON)
 
 if(EMSCRIPTEN)
-    target_compile_options(LogicBlocks PUBLIC -msimd128 -pthread)
-    target_link_options(LogicBlocks PUBLIC -pthread)
+    target_compile_options(LogicBlocks PUBLIC -msimd128)
 
     add_executable(LogicBlocks_wasm
         "${LogicBlocks_ROOT}/wasm/wasm_entry.cpp"
@@ -35,5 +34,16 @@ if(EMSCRIPTEN)
         -sNO_EXIT_RUNTIME=1
         -sENVIRONMENT=web,worker
         "-sEXPORTED_RUNTIME_METHODS=['HEAPU8','HEAPU32','HEAPF32','UTF8ToString','stringToUTF8','lengthBytesUTF8']"
+    )
+
+    set(LOGICBLOCKS_SANDBOX_PUBLIC_DIR "${LogicBlocks_ROOT}/examples/sandbox/public")
+    add_custom_command(TARGET LogicBlocks_wasm POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${LOGICBLOCKS_SANDBOX_PUBLIC_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:LogicBlocks_wasm>"
+            "$<TARGET_FILE_DIR:LogicBlocks_wasm>/$<TARGET_FILE_BASE_NAME:LogicBlocks_wasm>.wasm"
+            "${LOGICBLOCKS_SANDBOX_PUBLIC_DIR}/"
+        COMMENT "Copying LogicBlocks_wasm.mjs/.wasm to examples/sandbox/public"
+        VERBATIM
     )
 endif()
