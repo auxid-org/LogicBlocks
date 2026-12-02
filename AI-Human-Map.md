@@ -8,26 +8,26 @@ This file records which parts of LogicBlocks were written by people and which by
 
 | | Human | Claude Opus 5.5 | All AI |
 | --- | --- | --- | --- |
-| Whole repository, 1,760 lines | **72.7%** | 27.3% | **27.3%** |
+| Whole repository, 1,835 lines | **69.6%** | 30.4% | **30.4%** |
 | Library only, 11 lines | **100.0%** | 0.0% | **0.0%** |
-| AI commits | | 3 | 3 |
+| AI commits | | 4 | 4 |
 
 The first commit marked as AI is from 2026-12-03. Percentages are rounded and may not add up to exactly 100.
 
-These numbers follow moved and copied lines back to their source. Without that, AI is 27.4% of the repository instead of 27.3%.
+These numbers follow moved and copied lines back to their source. Without that, AI is 30.5% of the repository instead of 30.4%.
 
 ## By area
 
 | Area | Lines | Human | Claude Opus 5.5 | Files with no AI code commits |
 | --- | --- | --- | --- | --- |
-| Library | 11 | 11 (100.0%) | 0 (0.0%) | 2 of 2 |
-| WebAssembly entry | 305 | 305 (100.0%) | 0 (0.0%) | 1 of 1 |
-| Examples | 548 | 454 (82.8%) | 94 (17.2%) | 12 of 14 |
-| Tests | 18 | 18 (100.0%) | 0 (0.0%) | 1 of 1 |
+| Library | 11 | 11 (100.0%) | 0 (0.0%) | 0 of 2 |
+| WebAssembly entry | 305 | 305 (100.0%) | 0 (0.0%) | 0 of 1 |
+| Examples | 548 | 454 (82.8%) | 94 (17.2%) | 10 of 14 |
+| Tests | 18 | 18 (100.0%) | 0 (0.0%) | 0 of 1 |
 | Build files and presets | 339 | 339 (100.0%) | 0 (0.0%) | 5 of 5 |
 | CI, tools and config | 533 | 150 (28.1%) | 383 (71.9%) | 6 of 8 |
-| README and docs | 6 | 2 (33.3%) | 4 (66.7%) | 0 of 1 |
-| **Total** | 1,760 | 1,279 (72.7%) | 481 (27.3%) | 27 of 32 |
+| README and docs | 81 | 0 (0.0%) | 81 (100.0%) | 0 of 1 |
+| **Total** | 1,835 | 1,277 (69.6%) | 558 (30.4%) | 21 of 32 |
 
 ## Files with AI-written lines
 
@@ -51,16 +51,22 @@ Each count is the number of lines that survive today. The few human lines in fil
 
 | File | Lines | Human | Claude Opus 5.5 |
 | --- | --- | --- | --- |
-| [README.md](README.md) | 6 | 2 (33%) | 4 |
+| [README.md](README.md) | 81 | 0 (0%) | 81 |
+
+AI commits changed these files too, but none of their lines survive:
+
+- `examples/sandbox/src/main.tsx` (Claude Opus 5.5)
+- `examples/sandbox/vite.config.ts` (Claude Opus 5.5)
+- `src/cpp/LogicBlocks.cpp` (Claude Opus 5.5)
+- `src/modules/LogicBlocks.cppm` (Claude Opus 5.5)
+- `tests/cpp/main.cpp` (Claude Opus 5.5)
+- `wasm/wasm_entry.cpp` (Claude Opus 5.5)
 
 ## Files with no AI code commits
 
 The AI licence header commit added the header to some of these. Nothing else in them has an AI commit.
 
-- **Library:** `src/cpp/LogicBlocks.cpp`, `src/modules/LogicBlocks.cppm`
-- **WebAssembly entry:** `wasm/wasm_entry.cpp`
-- **Examples:** `examples/sandbox/.gitignore`, `examples/sandbox/.oxlintrc.json`, `examples/sandbox/README.md`, `examples/sandbox/index.html`, `examples/sandbox/package.json`, `examples/sandbox/src/App.css`, `examples/sandbox/src/index.css`, `examples/sandbox/src/main.tsx`, `examples/sandbox/tsconfig.app.json`, `examples/sandbox/tsconfig.json`, `examples/sandbox/tsconfig.node.json`, `examples/sandbox/vite.config.ts`
-- **Tests:** `tests/cpp/main.cpp`
+- **Examples:** `examples/sandbox/.gitignore`, `examples/sandbox/.oxlintrc.json`, `examples/sandbox/README.md`, `examples/sandbox/index.html`, `examples/sandbox/package.json`, `examples/sandbox/src/App.css`, `examples/sandbox/src/index.css`, `examples/sandbox/tsconfig.app.json`, `examples/sandbox/tsconfig.json`, `examples/sandbox/tsconfig.node.json`
 - **Build files and presets:** `CMakeLists.txt`, `CMakePresets.json`, `cmake/find_deps.cmake`, `src/CMakeLists.txt`, `tests/CMakeLists.txt`
 - **CI, tools and config:** `.clang-format`, `.clang-tidy`, `.gitignore`, `.gitmodules`, `.vscode/settings.json`, `.vscode/tasks.json`
 
@@ -70,6 +76,7 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
+| `5ade5a6` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [MAINTAIN]: Rewrite README, Tagline "The Visual Logic Engine" |
 | `84b2f50` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [CI]: Add CI, tools/authorship_map.py And AI-Human-Map.md |
 | `d202930` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [LEGAL]: Add Apache 2.0 License Headers To Source Files |
 | `fca8f04` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [EXAMPLE]: Sandbox Loader Fixes and Unique Canvas IDs |
