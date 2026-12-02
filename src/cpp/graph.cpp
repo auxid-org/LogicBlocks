@@ -188,7 +188,10 @@ namespace lb
     if (res.is_err())
       return au::fail(res.unwrap_err());
 
-    const auto [src, dst] = res.unwrap();
+    // Not a structured binding: MSVC in C++23 mode cannot destructure au::Pair (C3312).
+    const auto ends = res.unwrap();
+    const PinId src = ends.first;
+    const PinId dst = ends.second;
     const EdgeId edge_id = m_scene.add_connector(src, dst, m_types->color(m_pin_type[src]));
     ++m_live_edges;
     return edge_id;
