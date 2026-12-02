@@ -6,14 +6,15 @@ class App extends Component {
   private readonly lb = new LogicBlocks();
   private readonly canvasRef = createRef<HTMLCanvasElement>()
 
-  componentDidMount(): void {
+  async componentDidMount(): Promise<void> {
     const canvas = this.canvasRef.current;
     if (!canvas) return;
 
-    this.lb.initialize(canvas);
+    await this.lb.initialize(canvas);
   }
 
   componentWillUnmount(): void {
+    this.lb.dispose();
   }
 
   render() {

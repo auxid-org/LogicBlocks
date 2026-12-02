@@ -13,16 +13,7 @@ const mod = await loadWasmModule("LogicBlocks_wasm", createLogicBlocksModule, { 
 globalThis.lb = mod;
 
 watchCanvasSize(canvas, (fbW, fbH, cssW, cssH, dpr) => {
-    if (!lb_initialized) {
-        withCString(mod, "canvas", (ptr) => {
-            mod._lb_initialize(ptr, fbW, fbH, cssW, cssH, dpr);
-            lb_initialized = true;
-        }, {
-            alloc: mod._lb_alloc,
-            free: mod._lb_free,
-        });
-    }
-    mod._c2d_resize(fbW, fbH, dpr);
+
 });
 attachCanvasInput(canvas, {
     down: (x, y, _button, mods) => mod._c2d_pointer_down(x, y, mods.shift ? 1 : 0),

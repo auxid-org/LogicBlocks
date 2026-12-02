@@ -1,6 +1,7 @@
 #include <auxid/macros.hpp>
 
 #include <cstdio>
+#include <string>
 
 #include <emscripten.h>
 #include <webgpu/webgpu.h>
@@ -46,6 +47,7 @@ namespace
   };
 
   App *g_app = nullptr;
+  std::string g_canvas_selector{};
 
   auto rgba(u32 r, u32 g, u32 b, u32 a = 255u) -> u32
   {
@@ -179,11 +181,11 @@ namespace
 
 extern "C"
 {
-  EMSCRIPTEN_KEEPALIVE auto c2d_resize(u32 fb_w, u32 fb_h, f32 dpr) -> void
+  EMSCRIPTEN_KEEPALIVE auto c2d_resize(f32 fb_w, f32 fb_h, f32 dpr) -> void
   {
     if (!g_app)
       return;
-    g_app->camera.set_viewport(static_cast<f32>(fb_w) / dpr, static_cast<f32>(fb_h) / dpr, dpr);
+    g_app->camera.set_viewport(fb_w / dpr, fb_h / dpr, dpr);
     g_app->canvas.resize(fb_w, fb_h);
   }
 
@@ -307,9 +309,12 @@ extern "C"
     memory::HeapAllocator::free(ptr);
   }
 
-  EMSCRIPTEN_KEEPALIVE auto lb_initialize(const char *canvas_selector, u32 fb_width, u32 fb_height, u32 css_width,
-                                          u32 css_height, float dpr) -> void
+  EMSCRIPTEN_KEEPALIVE auto lb_initialize(const char *canvas_selector, u32 fb_width, u32 fb_height, f32 css_width,
+                                          f32 css_height, float dpr) -> void
   {
+    if (g_app)
+      return;
+
     g_app = new App();
     g_app->start_ms = emscripten_get_now();
     g_app->camera.set_viewport(css_width, css_height, dpr);
@@ -319,13 +324,15 @@ extern "C"
     g_app->camera.origin_y = -90.0;
     build_scene();
 
+    g_canvas_selector = std::string(canvas_selector);
+
     const Canvas2DInitInfo info{
         .app_name = "iavis-webgpu-canvas2d",
         .framebuffer_width = fb_width,
         .framebuffer_height = fb_height,
         .validation_enabled = true,
         .surface_callback = create_canvas_surface,
-        .surface_user_data = const_cast<char *>(canvas_selector),
+        .surface_user_data = g_canvas_selector.data(),
     };
     g_app->canvas.init_async(info);
 
