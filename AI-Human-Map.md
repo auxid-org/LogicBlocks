@@ -6,72 +6,85 @@ This file records which parts of LogicBlocks were written by people and which by
 
 ## Key stats
 
-| | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | All AI |
-| --- | --- | --- | --- | --- |
-| Whole repository, 1,841 lines | **69.3%** | 30.7% | 0.0% | **30.7%** |
-| Library only, 11 lines | **100.0%** | 0.0% | 0.0% | **0.0%** |
-| AI commits | | 5 | 2 | 7 |
+| | Human | Claude Opus 5.5 | All AI |
+| --- | --- | --- | --- |
+| Whole repository, 2,015 lines | **62.6%** | 37.4% | **37.4%** |
+| Library only, 366 lines | **61.2%** | 38.8% | **38.8%** |
+| AI commits | | 7 | 7 |
 
 The first commit marked as AI is from 2026-12-03. Percentages are rounded and may not add up to exactly 100.
 
-These numbers follow moved and copied lines back to their source. Without that, AI is 30.9% of the repository instead of 30.7%.
+These numbers follow moved and copied lines back to their source. Without that, AI is 38.6% of the repository instead of 37.4%.
 
 ## By area
 
-| Area | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Files with no AI code commits |
-| --- | --- | --- | --- | --- | --- |
-| Library | 11 | 11 (100.0%) | 0 (0.0%) | 0 (0.0%) | 0 of 2 |
-| WebAssembly entry | 305 | 305 (100.0%) | 0 (0.0%) | 0 (0.0%) | 0 of 1 |
-| Examples | 548 | 454 (82.8%) | 94 (17.2%) | 0 (0.0%) | 10 of 14 |
-| Tests | 18 | 18 (100.0%) | 0 (0.0%) | 0 (0.0%) | 0 of 1 |
-| Build files and presets | 345 | 337 (97.7%) | 8 (2.3%) | 0 (0.0%) | 4 of 5 |
-| CI, tools and config | 533 | 150 (28.1%) | 383 (71.9%) | 0 (0.0%) | 6 of 8 |
-| README and docs | 81 | 0 (0.0%) | 81 (100.0%) | 0 (0.0%) | 0 of 1 |
-| **Total** | 1,841 | 1,275 (69.3%) | 566 (30.7%) | 0 (0.0%) | 20 of 32 |
+| Area | Lines | Human | Claude Opus 5.5 | Files with no AI code commits |
+| --- | --- | --- | --- | --- |
+| Library | 366 | 224 (61.2%) | 142 (38.8%) | 1 of 5 |
+| WebAssembly entry | 121 | 76 (62.8%) | 45 (37.2%) | 0 of 1 |
+| Examples | 548 | 454 (82.8%) | 94 (17.2%) | 10 of 14 |
+| Tests | 18 | 18 (100.0%) | 0 (0.0%) | 0 of 1 |
+| Build files and presets | 348 | 340 (97.7%) | 8 (2.3%) | 4 of 5 |
+| CI, tools and config | 533 | 150 (28.1%) | 383 (71.9%) | 6 of 8 |
+| README and docs | 81 | 0 (0.0%) | 81 (100.0%) | 0 of 1 |
+| **Total** | 2,015 | 1,262 (62.6%) | 753 (37.4%) | 21 of 35 |
 
 ## Files with AI-written lines
 
 Each count is the number of lines that survive today. The few human lines in files an AI created are mostly boilerplate copied from existing files.
 
+### Library
+
+| File | Lines | Human | Claude Opus 5.5 | What the AI wrote |
+| --- | --- | --- | --- | --- |
+| [src/cpp/engine.cpp](src/cpp/engine.cpp) | 230 | 126 (55%) | 104 | Input handlers, stats() and create() moved from wasm_entry.cpp; platform-neutral frame timing and failure handling |
+| [src/modules/engine.cppm](src/modules/engine.cppm) | 72 | 34 (47%) | 38 | EngineStats, the public input/stats methods and the create() signature |
+
+### WebAssembly entry
+
+| File | Lines | Human | Claude Opus 5.5 |
+| --- | --- | --- | --- |
+| [wasm/wasm_entry.cpp](wasm/wasm_entry.cpp) | 121 | 76 (63%) | 45 |
+
 ### Examples
 
-| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 |
-| --- | --- | --- | --- | --- |
-| [examples/sandbox/src/App.tsx](examples/sandbox/src/App.tsx) | 21 | 16 (76%) | 5 | 0 |
-| [examples/sandbox/src/LogicBlocks.ts](examples/sandbox/src/LogicBlocks.ts) | 110 | 21 (19%) | 89 | 0 |
+| File | Lines | Human | Claude Opus 5.5 |
+| --- | --- | --- | --- |
+| [examples/sandbox/src/App.tsx](examples/sandbox/src/App.tsx) | 21 | 16 (76%) | 5 |
+| [examples/sandbox/src/LogicBlocks.ts](examples/sandbox/src/LogicBlocks.ts) | 110 | 21 (19%) | 89 |
 
 ### Build files and presets
 
-| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 |
-| --- | --- | --- | --- | --- |
-| [cmake/find_deps.cmake](cmake/find_deps.cmake) | 34 | 26 (76%) | 8 | 0 |
+| File | Lines | Human | Claude Opus 5.5 |
+| --- | --- | --- | --- |
+| [cmake/find_deps.cmake](cmake/find_deps.cmake) | 34 | 26 (76%) | 8 |
 
 ### CI, tools and config
 
-| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 |
-| --- | --- | --- | --- | --- |
-| [.github/workflows/ci.yaml](.github/workflows/ci.yaml) | 125 | 0 (0%) | 125 | 0 |
-| [tools/authorship_map.py](tools/authorship_map.py) | 258 | 0 (0%) | 258 | 0 |
+| File | Lines | Human | Claude Opus 5.5 |
+| --- | --- | --- | --- |
+| [.github/workflows/ci.yaml](.github/workflows/ci.yaml) | 125 | 0 (0%) | 125 |
+| [tools/authorship_map.py](tools/authorship_map.py) | 258 | 0 (0%) | 258 |
 
 ### README and docs
 
-| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 |
-| --- | --- | --- | --- | --- |
-| [README.md](README.md) | 81 | 0 (0%) | 81 | 0 |
+| File | Lines | Human | Claude Opus 5.5 |
+| --- | --- | --- | --- |
+| [README.md](README.md) | 81 | 0 (0%) | 81 |
 
 AI commits changed these files too, but none of their lines survive:
 
 - `examples/sandbox/src/main.tsx` (Claude Opus 5.5)
 - `examples/sandbox/vite.config.ts` (Claude Opus 5.5)
-- `src/cpp/LogicBlocks.cpp` (Claude Opus 5.5)
-- `src/modules/LogicBlocks.cppm` (Claude Opus 5.5)
+- `src/cpp/logicblocks.cpp` (Claude Opus 5.5)
+- `src/modules/logicblocks.cppm` (Claude Opus 5.5)
 - `tests/cpp/main.cpp` (Claude Opus 5.5)
-- `wasm/wasm_entry.cpp` (Claude Opus 5.5)
 
 ## Files with no AI code commits
 
 The AI licence header commit added the header to some of these. Nothing else in them has an AI commit.
 
+- **Library:** `src/modules/types.cppm`
 - **Examples:** `examples/sandbox/.gitignore`, `examples/sandbox/.oxlintrc.json`, `examples/sandbox/README.md`, `examples/sandbox/index.html`, `examples/sandbox/package.json`, `examples/sandbox/src/App.css`, `examples/sandbox/src/index.css`, `examples/sandbox/tsconfig.app.json`, `examples/sandbox/tsconfig.json`, `examples/sandbox/tsconfig.node.json`
 - **Build files and presets:** `CMakeLists.txt`, `CMakePresets.json`, `src/CMakeLists.txt`, `tests/CMakeLists.txt`
 - **CI, tools and config:** `.clang-format`, `.clang-tidy`, `.gitignore`, `.gitmodules`, `.vscode/settings.json`, `.vscode/tasks.json`
@@ -82,8 +95,8 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
-| `6145ad1` | 2026-12-03 | Gemini 4 Neon + Claude Opus 5.5 | I-A-S | [MAINTAIN]: Replace Logo With Flat-Wire Version |
-| `e92db49` | 2026-12-03 | Gemini 4 Neon + Claude Opus 5.5 | I-A-S | [MAINTAIN]: Add Logo |
+| `cda809e` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [MAINTAIN]: README: Lowercase Module Names And lb::Engine |
+| `03b9a8c` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [SRC]: Finish Moving App To lb::Engine |
 | `6a4fdfd` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [DEPS]: Bump libauxid, Pin IAGHI and IAVis, Keep IAGHI Utils On Desktop |
 | `5ade5a6` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [MAINTAIN]: Rewrite README, Tagline "The Visual Logic Engine" |
 | `84b2f50` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [CI]: Add CI, tools/authorship_map.py And AI-Human-Map.md |

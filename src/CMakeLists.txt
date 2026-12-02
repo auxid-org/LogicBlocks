@@ -1,12 +1,15 @@
 add_library(LogicBlocks STATIC
-    cpp/LogicBlocks.cpp
+    cpp/engine.cpp
+    cpp/logicblocks.cpp
 )
 
 target_sources(LogicBlocks
     PUBLIC FILE_SET project_modules TYPE CXX_MODULES
         BASE_DIRS "${CMAKE_CURRENT_LIST_DIR}/modules"
         FILES
-            modules/LogicBlocks.cppm
+            modules/types.cppm
+            modules/engine.cppm
+            modules/logicblocks.cppm
 )
 
 target_link_libraries(LogicBlocks PUBLIC libauxid IAVisCore IAVisCanvas2D IAGHI)
