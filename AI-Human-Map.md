@@ -6,28 +6,28 @@ This file records which parts of LogicBlocks were written by people and which by
 
 ## Key stats
 
-| | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | All AI |
-| --- | --- | --- | --- | --- |
-| Whole repository, 2,015 lines | **62.6%** | 37.4% | 0.0% | **37.4%** |
-| Library only, 366 lines | **61.2%** | 38.8% | 0.0% | **38.8%** |
-| AI commits | | 7 | 2 | 9 |
+| | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Gemini 4 Hydrogen + Claude Opus 5.5 | All AI |
+| --- | --- | --- | --- | --- | --- |
+| Whole repository, 4,221 lines | **30.5%** | 18.0% | 0.0% | 51.5% | **69.5%** |
+| Library only, 1,405 lines | **15.9%** | 10.6% | 0.0% | 73.5% | **84.1%** |
+| AI commits | | 9 | 2 | 2 | 13 |
 
 The first commit marked as AI is from 2026-12-03. Percentages are rounded and may not add up to exactly 100.
 
-These numbers follow moved and copied lines back to their source. Without that, AI is 38.6% of the repository instead of 37.4%.
+These numbers follow moved and copied lines back to their source. Without that, AI is 70.7% of the repository instead of 69.5%.
 
 ## By area
 
-| Area | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Files with no AI code commits |
-| --- | --- | --- | --- | --- | --- |
-| Library | 366 | 224 (61.2%) | 142 (38.8%) | 0 (0.0%) | 1 of 5 |
-| WebAssembly entry | 121 | 76 (62.8%) | 45 (37.2%) | 0 (0.0%) | 0 of 1 |
-| Examples | 548 | 454 (82.8%) | 94 (17.2%) | 0 (0.0%) | 10 of 14 |
-| Tests | 18 | 18 (100.0%) | 0 (0.0%) | 0 (0.0%) | 0 of 1 |
-| Build files and presets | 348 | 340 (97.7%) | 8 (2.3%) | 0 (0.0%) | 4 of 5 |
-| CI, tools and config | 533 | 150 (28.1%) | 383 (71.9%) | 0 (0.0%) | 6 of 8 |
-| README and docs | 81 | 0 (0.0%) | 81 (100.0%) | 0 (0.0%) | 0 of 1 |
-| **Total** | 2,015 | 1,262 (62.6%) | 753 (37.4%) | 0 (0.0%) | 21 of 35 |
+| Area | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Gemini 4 Hydrogen + Claude Opus 5.5 | Files with no AI code commits |
+| --- | --- | --- | --- | --- | --- | --- |
+| Library | 1,405 | 224 (15.9%) | 149 (10.6%) | 0 (0.0%) | 1,032 (73.5%) | 0 of 12 |
+| WebAssembly entry | 121 | 76 (62.8%) | 45 (37.2%) | 0 (0.0%) | 0 (0.0%) | 0 of 1 |
+| Examples | 548 | 454 (82.8%) | 94 (17.2%) | 0 (0.0%) | 0 (0.0%) | 10 of 14 |
+| Tests | 1,174 | 42 (3.6%) | 0 (0.0%) | 0 (0.0%) | 1,132 (96.4%) | 0 of 5 |
+| Build files and presets | 359 | 340 (94.7%) | 8 (2.2%) | 0 (0.0%) | 11 (3.1%) | 2 of 5 |
+| CI, tools and config | 533 | 150 (28.1%) | 383 (71.9%) | 0 (0.0%) | 0 (0.0%) | 6 of 8 |
+| README and docs | 81 | 0 (0.0%) | 81 (100.0%) | 0 (0.0%) | 0 (0.0%) | 0 of 1 |
+| **Total** | 4,221 | 1,286 (30.5%) | 760 (18.0%) | 0 (0.0%) | 2,175 (51.5%) | 18 of 46 |
 
 ## Files with AI-written lines
 
@@ -35,58 +35,76 @@ Each count is the number of lines that survive today. The few human lines in fil
 
 ### Library
 
-| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | What the AI wrote |
-| --- | --- | --- | --- | --- | --- |
-| [src/cpp/engine.cpp](src/cpp/engine.cpp) | 230 | 126 (55%) | 104 | 0 | Input handlers, stats() and create() moved from wasm_entry.cpp; platform-neutral frame timing and failure handling |
-| [src/modules/engine.cppm](src/modules/engine.cppm) | 72 | 34 (47%) | 38 | 0 | EngineStats, the public input/stats methods and the create() signature |
+| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Gemini 4 Hydrogen + Claude Opus 5.5 | What the AI wrote |
+| --- | --- | --- | --- | --- | --- | --- |
+| [src/cpp/engine.cpp](src/cpp/engine.cpp) | 230 | 126 (55%) | 104 | 0 | 0 | Input handlers, stats() and create() moved from wasm_entry.cpp; platform-neutral frame timing and failure handling |
+| [src/cpp/graph.cpp](src/cpp/graph.cpp) | 386 | 0 (0%) | 4 | 0 | 382 | Graph implementation on iavis::Scene2D (Gemini 4 Hydrogen, reviewed by Claude) |
+| [src/cpp/node_library.cpp](src/cpp/node_library.cpp) | 154 | 0 (0%) | 3 | 0 | 151 | NodeLibrary and the built-in templates (Gemini 4 Hydrogen, reviewed by Claude) |
+| [src/cpp/type_registry.cpp](src/cpp/type_registry.cpp) | 133 | 0 (0%) | 0 | 0 | 133 | TypeRegistry and default_type_color (Gemini 4 Hydrogen, reviewed by Claude) |
+| [src/cpp/types.cpp](src/cpp/types.cpp) | 73 | 0 (0%) | 0 | 0 | 73 | validate_value_text (Gemini 4 Hydrogen, reviewed by Claude) |
+| [src/modules/engine.cppm](src/modules/engine.cppm) | 72 | 34 (47%) | 38 | 0 | 0 | EngineStats, the public input/stats methods and the create() signature |
+| [src/modules/graph.cppm](src/modules/graph.cppm) | 138 | 0 (0%) | 0 | 0 | 138 | Graph interface and its rules (designed by Claude) |
+| [src/modules/logicblocks.cppm](src/modules/logicblocks.cppm) | 7 | 4 (57%) | 0 | 0 | 3 | Exports of the graph core modules |
+| [src/modules/node_library.cppm](src/modules/node_library.cppm) | 61 | 0 (0%) | 0 | 0 | 61 | NodeLibrary interface and the built-in template list (designed by Claude) |
+| [src/modules/type_registry.cppm](src/modules/type_registry.cppm) | 51 | 0 (0%) | 0 | 0 | 51 | TypeRegistry interface and wiring rules (designed by Claude) |
+| [src/modules/types.cppm](src/modules/types.cppm) | 96 | 56 (58%) | 0 | 0 | 40 | ValueType, validate_value_text, node layout constants and compute_node_height |
 
 ### WebAssembly entry
 
-| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 |
-| --- | --- | --- | --- | --- |
-| [wasm/wasm_entry.cpp](wasm/wasm_entry.cpp) | 121 | 76 (63%) | 45 | 0 |
+| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Gemini 4 Hydrogen + Claude Opus 5.5 |
+| --- | --- | --- | --- | --- | --- |
+| [wasm/wasm_entry.cpp](wasm/wasm_entry.cpp) | 121 | 76 (63%) | 45 | 0 | 0 |
 
 ### Examples
 
-| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 |
-| --- | --- | --- | --- | --- |
-| [examples/sandbox/src/App.tsx](examples/sandbox/src/App.tsx) | 21 | 16 (76%) | 5 | 0 |
-| [examples/sandbox/src/LogicBlocks.ts](examples/sandbox/src/LogicBlocks.ts) | 110 | 21 (19%) | 89 | 0 |
+| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Gemini 4 Hydrogen + Claude Opus 5.5 |
+| --- | --- | --- | --- | --- | --- |
+| [examples/sandbox/src/App.tsx](examples/sandbox/src/App.tsx) | 21 | 16 (76%) | 5 | 0 | 0 |
+| [examples/sandbox/src/LogicBlocks.ts](examples/sandbox/src/LogicBlocks.ts) | 110 | 21 (19%) | 89 | 0 | 0 |
+
+### Tests
+
+| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Gemini 4 Hydrogen + Claude Opus 5.5 |
+| --- | --- | --- | --- | --- | --- |
+| [tests/cpp/graph_test.cpp](tests/cpp/graph_test.cpp) | 572 | 6 (1%) | 0 | 0 | 566 |
+| [tests/cpp/node_library_test.cpp](tests/cpp/node_library_test.cpp) | 309 | 6 (2%) | 0 | 0 | 303 |
+| [tests/cpp/type_registry_test.cpp](tests/cpp/type_registry_test.cpp) | 174 | 6 (3%) | 0 | 0 | 168 |
+| [tests/cpp/types_test.cpp](tests/cpp/types_test.cpp) | 101 | 6 (6%) | 0 | 0 | 95 |
 
 ### Build files and presets
 
-| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 |
-| --- | --- | --- | --- | --- |
-| [cmake/find_deps.cmake](cmake/find_deps.cmake) | 34 | 26 (76%) | 8 | 0 |
+| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Gemini 4 Hydrogen + Claude Opus 5.5 |
+| --- | --- | --- | --- | --- | --- |
+| [cmake/find_deps.cmake](cmake/find_deps.cmake) | 34 | 26 (76%) | 8 | 0 | 0 |
+| [src/CMakeLists.txt](src/CMakeLists.txt) | 54 | 47 (87%) | 0 | 0 | 7 |
+| [tests/CMakeLists.txt](tests/CMakeLists.txt) | 17 | 13 (76%) | 0 | 0 | 4 |
 
 ### CI, tools and config
 
-| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 |
-| --- | --- | --- | --- | --- |
-| [.github/workflows/ci.yaml](.github/workflows/ci.yaml) | 125 | 0 (0%) | 125 | 0 |
-| [tools/authorship_map.py](tools/authorship_map.py) | 258 | 0 (0%) | 258 | 0 |
+| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Gemini 4 Hydrogen + Claude Opus 5.5 |
+| --- | --- | --- | --- | --- | --- |
+| [.github/workflows/ci.yaml](.github/workflows/ci.yaml) | 125 | 0 (0%) | 125 | 0 | 0 |
+| [tools/authorship_map.py](tools/authorship_map.py) | 258 | 0 (0%) | 258 | 0 | 0 |
 
 ### README and docs
 
-| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 |
-| --- | --- | --- | --- | --- |
-| [README.md](README.md) | 81 | 0 (0%) | 81 | 0 |
+| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Gemini 4 Hydrogen + Claude Opus 5.5 |
+| --- | --- | --- | --- | --- | --- |
+| [README.md](README.md) | 81 | 0 (0%) | 81 | 0 | 0 |
 
 AI commits changed these files too, but none of their lines survive:
 
 - `examples/sandbox/src/main.tsx` (Claude Opus 5.5)
 - `examples/sandbox/vite.config.ts` (Claude Opus 5.5)
 - `src/cpp/logicblocks.cpp` (Claude Opus 5.5)
-- `src/modules/logicblocks.cppm` (Claude Opus 5.5)
 - `tests/cpp/main.cpp` (Claude Opus 5.5)
 
 ## Files with no AI code commits
 
 The AI licence header commit added the header to some of these. Nothing else in them has an AI commit.
 
-- **Library:** `src/modules/types.cppm`
 - **Examples:** `examples/sandbox/.gitignore`, `examples/sandbox/.oxlintrc.json`, `examples/sandbox/README.md`, `examples/sandbox/index.html`, `examples/sandbox/package.json`, `examples/sandbox/src/App.css`, `examples/sandbox/src/index.css`, `examples/sandbox/tsconfig.app.json`, `examples/sandbox/tsconfig.json`, `examples/sandbox/tsconfig.node.json`
-- **Build files and presets:** `CMakeLists.txt`, `CMakePresets.json`, `src/CMakeLists.txt`, `tests/CMakeLists.txt`
+- **Build files and presets:** `CMakeLists.txt`, `CMakePresets.json`
 - **CI, tools and config:** `.clang-format`, `.clang-tidy`, `.gitignore`, `.gitmodules`, `.vscode/settings.json`, `.vscode/tasks.json`
 
 ## AI commits
@@ -95,6 +113,10 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
+| `e16c199` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [FIX]: Build Graph::connect On MSVC C++23 |
+| `f0f20ad` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [FIX]: Build NodeLibrary On MSVC |
+| `8fe49cd` | 2026-12-03 | Gemini 4 Hydrogen + Claude Opus 5.5 | I-A-S | [SRC]: Implement Graph Core |
+| `bae4a69` | 2026-12-03 | Gemini 4 Hydrogen + Claude Opus 5.5 | I-A-S | [TEST]: Graph Core Interfaces And Failing Tests |
 | `6145ad1` | 2026-12-03 | Gemini 4 Neon + Claude Opus 5.5 | I-A-S | [MAINTAIN]: Replace Logo With Flat-Wire Version |
 | `cda809e` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [MAINTAIN]: README: Lowercase Module Names And lb::Engine |
 | `03b9a8c` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [SRC]: Finish Moving App To lb::Engine |

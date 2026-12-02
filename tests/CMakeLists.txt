@@ -1,5 +1,9 @@
 set(SRC_FILES
     "cpp/main.cpp"
+    "cpp/types_test.cpp"
+    "cpp/type_registry_test.cpp"
+    "cpp/node_library_test.cpp"
+    "cpp/graph_test.cpp"
 )
 
 add_executable(TestSuite ${SRC_FILES})

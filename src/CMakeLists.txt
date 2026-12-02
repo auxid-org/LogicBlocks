@@ -1,4 +1,8 @@
 add_library(LogicBlocks STATIC
+    cpp/types.cpp
+    cpp/type_registry.cpp
+    cpp/node_library.cpp
+    cpp/graph.cpp
     cpp/engine.cpp
     cpp/logicblocks.cpp
 )
@@ -8,6 +12,9 @@ target_sources(LogicBlocks
         BASE_DIRS "${CMAKE_CURRENT_LIST_DIR}/modules"
         FILES
             modules/types.cppm
+            modules/type_registry.cppm
+            modules/node_library.cppm
+            modules/graph.cppm
             modules/engine.cppm
             modules/logicblocks.cppm
 )
