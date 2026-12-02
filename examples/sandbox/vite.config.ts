@@ -1,4 +1,4 @@
-// LogicBlocks: Evolved Engine of the 2019 LogicBlocks Project
+// LogicBlocks: The Visual Logic Engine
 //
 // Copyright (C) 2026 I-A-S (ias@iasoft.dev)
 // Copyright (C) 2026 IASoft (PVT) LTD (contact@iasoft.dev)
