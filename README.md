@@ -14,13 +14,13 @@
 
 LogicBlocks is a node-based visual logic engine: you build logic by placing blocks and wiring their ports together. It is the C++20 successor to the original 2019 LogicBlocks by IASoft (PVT) LTD, built on [Auxid](https://github.com/auxid-org/LibAuxid), [IAGHI](https://github.com/auxid-org/IAGHI) and [IAVis](https://github.com/auxid-org/IAVis). The editor canvas is drawn by IAVis Canvas2D, with **Vulkan** on desktop and **WebGPU** in the browser (via Emscripten).
 
-> LogicBlocks is at an early stage. The `LogicBlocks` module is still a skeleton. Today the work is in the WebAssembly entry and the web sandbox, which draw and edit a large wired block graph.
+> LogicBlocks is at an early stage. `lb::Engine` draws and edits a large wired block graph (the demo scene), and the web sandbox drives it through the WebAssembly entry. Real logic blocks are not in yet.
 
 ## Targets & Modules
 
 | CMake Target | C++20 Modules | Dependencies | Platforms | What it provides |
 | --- | --- | --- | --- | --- |
-| `LogicBlocks` | `LogicBlocks` (namespace `lb`) | `libauxid`, `IAVisCore`, `IAVisCanvas2D`, `IAGHI` | Linux, Windows, WASM | The engine library. It re-exports `auxid` |
+| `LogicBlocks` | `logicblocks`, `logicblocks.types`, `logicblocks.engine` (namespace `lb`) | `libauxid`, `IAVisCore`, `IAVisCanvas2D`, `IAGHI` | Linux, Windows, WASM | The engine library: `lb::Engine` owns the canvas, camera and scene and handles input. It re-exports `auxid` and the IAVis modules it uses |
 | `LogicBlocks_wasm` | — | `LogicBlocks` | WASM (WebGPU) | `LogicBlocks_wasm.mjs` + `.wasm`, an ES module that drives a Canvas2D scene in an HTML canvas |
 | `TestSuite` | — | `LogicBlocks` | Linux, Windows, WASM | Unit tests on Auxid's test runner |
 
@@ -73,7 +73,7 @@ target_link_libraries(my_app PRIVATE LogicBlocks)
 ```
 
 ```cpp
-import LogicBlocks;  // also brings in auxid
+import logicblocks;  // also brings in auxid
 ```
 
 If a parent project already provides `libauxid`, LogicBlocks reuses it. IAGHI and IAVis are downloaded at configure time. If an IAVis checkout sits next to the repository (`../IAVis`), it is used instead.
