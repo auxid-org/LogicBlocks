@@ -1,7 +1,6 @@
 #include <auxid/macros.hpp>
 
 #include <cstdio>
-#include <string>
 
 #include <emscripten.h>
 #include <webgpu/webgpu.h>
@@ -47,7 +46,7 @@ namespace
   };
 
   App *g_app = nullptr;
-  std::string g_canvas_selector{};
+  String g_canvas_selector{};
 
   auto rgba(u32 r, u32 g, u32 b, u32 a = 255u) -> u32
   {
@@ -181,7 +180,7 @@ namespace
 
 extern "C"
 {
-  EMSCRIPTEN_KEEPALIVE auto c2d_resize(f32 fb_w, f32 fb_h, f32 dpr) -> void
+  EMSCRIPTEN_KEEPALIVE auto lb_resize(f32 fb_w, f32 fb_h, f32 dpr) -> void
   {
     if (!g_app)
       return;
@@ -189,7 +188,7 @@ extern "C"
     g_app->canvas.resize(fb_w, fb_h);
   }
 
-  EMSCRIPTEN_KEEPALIVE auto c2d_pointer_down(f32 sx, f32 sy, u32 shift) -> void
+  EMSCRIPTEN_KEEPALIVE auto lb_pointer_down(f32 sx, f32 sy, u32 shift) -> void
   {
     App &a = *g_app;
     Scene2D &s = a.scene;
@@ -215,7 +214,7 @@ extern "C"
     a.dragging = true;
   }
 
-  EMSCRIPTEN_KEEPALIVE auto c2d_pointer_move(f32 sx, f32 sy) -> void
+  EMSCRIPTEN_KEEPALIVE auto lb_pointer_move(f32 sx, f32 sy) -> void
   {
     App &a = *g_app;
     Scene2D &s = a.scene;
@@ -239,19 +238,19 @@ extern "C"
     a.hovered = card_at(sx, sy);
   }
 
-  EMSCRIPTEN_KEEPALIVE auto c2d_pointer_up() -> void
+  EMSCRIPTEN_KEEPALIVE auto lb_pointer_up() -> void
   {
     g_app->dragging = false;
     g_app->panning = false;
   }
 
-  EMSCRIPTEN_KEEPALIVE auto c2d_wheel(f32 sx, f32 sy, f32 factor) -> void
+  EMSCRIPTEN_KEEPALIVE auto lb_wheel(f32 sx, f32 sy, f32 factor) -> void
   {
     g_app->camera.zoom_at_screen(sx, sy, factor);
   }
 
   // Adds a card centred on the point, wired from the last clicked card if it's still there.
-  EMSCRIPTEN_KEEPALIVE auto c2d_add_card(f32 sx, f32 sy) -> void
+  EMSCRIPTEN_KEEPALIVE auto lb_add_card(f32 sx, f32 sy) -> void
   {
     App &a = *g_app;
     Scene2D &s = a.scene;
@@ -268,7 +267,7 @@ extern "C"
   }
 
   // Hides every selected card with its connectors (Scene2D keeps them for restore_card).
-  EMSCRIPTEN_KEEPALIVE auto c2d_delete_selected() -> void
+  EMSCRIPTEN_KEEPALIVE auto lb_delete_selected() -> void
   {
     Scene2D &s = g_app->scene;
     const Vec<u32> doomed = s.selection;
@@ -278,7 +277,7 @@ extern "C"
   }
 
   // [status, lod, zoom * 1000, visible cards, glyphs, clusters, selected, cards, pending, text cache hits]
-  EMSCRIPTEN_KEEPALIVE auto c2d_stats(u32 *out) -> void
+  EMSCRIPTEN_KEEPALIVE auto lb_stats(u32 *out) -> void
   {
     App &a = *g_app;
     const bool lod0 = a.camera.compute_lod() == LodLevel::Lod0_Full;
@@ -293,10 +292,7 @@ extern "C"
     out[8] = static_cast<u32>(a.scene.index.pending_items().size());
     out[9] = a.text.last_hits;
   }
-}
 
-extern "C"
-{
   EMSCRIPTEN_KEEPALIVE auto lb_alloc(usize n) -> u8 *
   {
     // SAFETY: matched by lb_free.
@@ -324,10 +320,10 @@ extern "C"
     g_app->camera.origin_y = -90.0;
     build_scene();
 
-    g_canvas_selector = std::string(canvas_selector);
+    g_canvas_selector = String(canvas_selector);
 
     const Canvas2DInitInfo info{
-        .app_name = "iavis-webgpu-canvas2d",
+        .app_name = "logicblocks-sandbox-example",
         .framebuffer_width = fb_width,
         .framebuffer_height = fb_height,
         .validation_enabled = true,

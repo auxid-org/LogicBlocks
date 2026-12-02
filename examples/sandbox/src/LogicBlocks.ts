@@ -10,7 +10,7 @@ export interface LogicBlocksModule {
     _lb_alloc(n: number): number;
     _lb_free(ptr: number): void;
     _lb_initialize(selector: number, fbW: number, fbH: number, cssW: number, cssH: number, dpr: number): void;
-    _c2d_resize(fbW: number, fbH: number, dpr: number): void;
+    _lb_resize(fbW: number, fbH: number, dpr: number): void;
     lengthBytesUTF8(text: string): number;
     stringToUTF8(text: string, ptr: number, maxBytes: number): void;
 }
@@ -94,7 +94,7 @@ export class LogicBlocks {
     private _on_resize(cssW: number, cssH: number): void {
         if (!this._canvas || !this._mod) return;
         const size = this._apply_size(cssW, cssH);
-        this._mod._c2d_resize(size.fbW, size.fbH, size.dpr);
+        this._mod._lb_resize(size.fbW, size.fbH, size.dpr);
     }
 
     // Computes the framebuffer size for a CSS size and applies it to the canvas element.
