@@ -8,9 +8,9 @@ This file records which parts of LogicBlocks were written by people and which by
 
 | | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Gemini 4 Hydrogen + Claude Opus 5.5 | All AI |
 | --- | --- | --- | --- | --- | --- |
-| Whole repository, 4,216 lines | **30.5%** | 17.9% | 0.0% | 51.6% | **69.5%** |
-| Library only, 1,400 lines | **16.0%** | 10.1% | 0.0% | 73.9% | **84.0%** |
-| AI commits | | 7 | 2 | 2 | 11 |
+| Whole repository, 4,218 lines | **30.5%** | 17.9% | 0.0% | 51.6% | **69.5%** |
+| Library only, 1,402 lines | **16.0%** | 10.3% | 0.0% | 73.7% | **84.0%** |
+| AI commits | | 8 | 2 | 2 | 12 |
 
 The first commit marked as AI is from 2026-12-03. Percentages are rounded and may not add up to exactly 100.
 
@@ -20,14 +20,14 @@ These numbers follow moved and copied lines back to their source. Without that, 
 
 | Area | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Gemini 4 Hydrogen + Claude Opus 5.5 | Files with no AI code commits |
 | --- | --- | --- | --- | --- | --- | --- |
-| Library | 1,400 | 224 (16.0%) | 142 (10.1%) | 0 (0.0%) | 1,034 (73.9%) | 0 of 12 |
+| Library | 1,402 | 224 (16.0%) | 145 (10.3%) | 0 (0.0%) | 1,033 (73.7%) | 0 of 12 |
 | WebAssembly entry | 121 | 76 (62.8%) | 45 (37.2%) | 0 (0.0%) | 0 (0.0%) | 0 of 1 |
 | Examples | 548 | 454 (82.8%) | 94 (17.2%) | 0 (0.0%) | 0 (0.0%) | 10 of 14 |
 | Tests | 1,174 | 42 (3.6%) | 0 (0.0%) | 0 (0.0%) | 1,132 (96.4%) | 0 of 5 |
 | Build files and presets | 359 | 340 (94.7%) | 8 (2.2%) | 0 (0.0%) | 11 (3.1%) | 2 of 5 |
 | CI, tools and config | 533 | 150 (28.1%) | 383 (71.9%) | 0 (0.0%) | 0 (0.0%) | 6 of 8 |
 | README and docs | 81 | 0 (0.0%) | 81 (100.0%) | 0 (0.0%) | 0 (0.0%) | 0 of 1 |
-| **Total** | 4,216 | 1,286 (30.5%) | 753 (17.9%) | 0 (0.0%) | 2,177 (51.6%) | 18 of 46 |
+| **Total** | 4,218 | 1,286 (30.5%) | 756 (17.9%) | 0 (0.0%) | 2,176 (51.6%) | 18 of 46 |
 
 ## Files with AI-written lines
 
@@ -39,7 +39,7 @@ Each count is the number of lines that survive today. The few human lines in fil
 | --- | --- | --- | --- | --- | --- | --- |
 | [src/cpp/engine.cpp](src/cpp/engine.cpp) | 230 | 126 (55%) | 104 | 0 | 0 | Input handlers, stats() and create() moved from wasm_entry.cpp; platform-neutral frame timing and failure handling |
 | [src/cpp/graph.cpp](src/cpp/graph.cpp) | 383 | 0 (0%) | 0 | 0 | 383 | Graph implementation on iavis::Scene2D (Gemini 4 Hydrogen, reviewed by Claude) |
-| [src/cpp/node_library.cpp](src/cpp/node_library.cpp) | 152 | 0 (0%) | 0 | 0 | 152 | NodeLibrary and the built-in templates (Gemini 4 Hydrogen, reviewed by Claude) |
+| [src/cpp/node_library.cpp](src/cpp/node_library.cpp) | 154 | 0 (0%) | 3 | 0 | 151 | NodeLibrary and the built-in templates (Gemini 4 Hydrogen, reviewed by Claude) |
 | [src/cpp/type_registry.cpp](src/cpp/type_registry.cpp) | 133 | 0 (0%) | 0 | 0 | 133 | TypeRegistry and default_type_color (Gemini 4 Hydrogen, reviewed by Claude) |
 | [src/cpp/types.cpp](src/cpp/types.cpp) | 73 | 0 (0%) | 0 | 0 | 73 | validate_value_text (Gemini 4 Hydrogen, reviewed by Claude) |
 | [src/modules/engine.cppm](src/modules/engine.cppm) | 72 | 34 (47%) | 38 | 0 | 0 | EngineStats, the public input/stats methods and the create() signature |
@@ -113,6 +113,7 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
+| `f0f20ad` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [FIX]: Build NodeLibrary On MSVC |
 | `8fe49cd` | 2026-12-03 | Gemini 4 Hydrogen + Claude Opus 5.5 | I-A-S | [SRC]: Implement Graph Core |
 | `bae4a69` | 2026-12-03 | Gemini 4 Hydrogen + Claude Opus 5.5 | I-A-S | [TEST]: Graph Core Interfaces And Failing Tests |
 | `6145ad1` | 2026-12-03 | Gemini 4 Neon + Claude Opus 5.5 | I-A-S | [MAINTAIN]: Replace Logo With Flat-Wire Version |
