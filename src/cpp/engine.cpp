@@ -1,20 +1,153 @@
+// LogicBlocks: The Visual Logic Engine
+//
+// Copyright (C) 2026 I-A-S (ias@iasoft.dev)
+// Copyright (C) 2026 IASoft (PVT) LTD (contact@iasoft.dev)
+//
+// This source code is licensed under the Apache License, Version 2.0.
+// A copy of this license is included in the LICENSE file at the root of this project,
+// and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
+
+module;
+
+#include <cstdio>
+
 module logicblocks.engine;
+
+using namespace au;
+using namespace iavis;
 
 namespace lb
 {
-  constexpr u32 COLS = 60u;
-  constexpr u32 ROWS = 50u;
-
-  auto rgba(u32 r, u32 g, u32 b, u32 a = 255u) -> u32
+  namespace
   {
-    return r | (g << 8u) | (b << 16u) | (a << 24u);
+    constexpr u32 COLS = 60u;
+    constexpr u32 ROWS = 50u;
+
+    auto rgba(u32 r, u32 g, u32 b, u32 a = 255u) -> u32
+    {
+      return r | (g << 8u) | (b << 16u) | (a << 24u);
+    }
+  } // namespace
+
+  auto Engine::create(const Canvas2DInitInfo &info, f32 css_width, f32 css_height, f32 dpr)
+      -> Result<memory::Box<Engine>>
+  {
+    memory::Box<Engine> engine = memory::make_box_protected<Engine>();
+    engine->m_start_ns = time::monotonic_ns();
+    engine->m_camera.set_viewport(css_width, css_height, dpr);
+    // Start close in on the top-left corner so the labels are readable; zoom out for LOD 1 / 2.
+    engine->m_camera.zoom = 0.8f;
+    engine->m_camera.origin_x = -60.0;
+    engine->m_camera.origin_y = -90.0;
+    engine->build_scene();
+    engine->m_canvas.init_async(info);
+    return engine;
   }
 
-  auto Engine::create(const String& canvas_selector) -> Result<Box<Engine>>
+  auto Engine::resize(f32 fb_width, f32 fb_height, f32 dpr) -> void
   {
-    Box<Engine> engine(new Engine());
+    m_camera.set_viewport(fb_width / dpr, fb_height / dpr, dpr);
+    m_canvas.resize(static_cast<u32>(fb_width), static_cast<u32>(fb_height));
+  }
 
-    return engine;
+  auto Engine::pointer_down(f32 sx, f32 sy, bool shift) -> void
+  {
+    auto &s = m_scene;
+    m_last_x = sx;
+    m_last_y = sy;
+    const u32 hit = card_at(sx, sy);
+    if (hit == INVALID_INDEX)
+    {
+      if (!shift)
+        s.clear_selection();
+      m_panning = true;
+      return;
+    }
+    m_last_clicked = hit;
+    if (shift)
+    {
+      s.toggle_selected(hit);
+      return;
+    }
+    if (!s.is_selected(hit))
+      s.select_only(hit);
+    s.primary = hit;
+    m_dragging = true;
+  }
+
+  auto Engine::pointer_move(f32 sx, f32 sy) -> void
+  {
+    auto &s = m_scene;
+    const f32 dx = sx - m_last_x;
+    const f32 dy = sy - m_last_y;
+    m_last_x = sx;
+    m_last_y = sy;
+    if (m_dragging)
+    {
+      const f32 wdx = dx / m_camera.zoom;
+      const f32 wdy = dy / m_camera.zoom;
+      for (u32 card : s.selection)
+        s.move_card(card, s.cards[card].x + wdx, s.cards[card].y + wdy);
+      return;
+    }
+    if (m_panning)
+    {
+      m_camera.pan_screen_delta(dx, dy);
+      return;
+    }
+    m_hovered = card_at(sx, sy);
+  }
+
+  auto Engine::pointer_up() -> void
+  {
+    m_dragging = false;
+    m_panning = false;
+  }
+
+  auto Engine::wheel(f32 sx, f32 sy, f32 factor) -> void
+  {
+    m_camera.zoom_at_screen(sx, sy, factor);
+  }
+
+  auto Engine::add_card_at(f32 sx, f32 sy) -> void
+  {
+    auto &s = m_scene;
+    if (card_at(sx, sy) != INVALID_INDEX)
+      return; // double-click on a card: nothing to add
+    const u32 from = m_last_clicked;
+    const f32 wx = m_camera.screen_to_world_x(sx) - CARD_W * 0.5f;
+    const f32 wy = m_camera.screen_to_world_y(sy) - CARD_H * 0.5f;
+    const u32 card = add_card(wx, wy, rgba(26, 188, 156), 0u);
+    if (s.is_card_live(from))
+      s.add_connector(s.cards[from].marker_start + 1u, s.cards[card].marker_start, rgba(255, 200, 90));
+    s.select_only(card);
+    m_last_clicked = card; // double-click again to grow a chain
+  }
+
+  auto Engine::delete_selected() -> void
+  {
+    auto &s = m_scene;
+    const Vec<u32> doomed = s.selection;
+    for (u32 card : doomed)
+      s.hide_card(card);
+    m_hovered = INVALID_INDEX;
+  }
+
+  auto Engine::stats() const -> EngineStats
+  {
+    const LodLevel lod = m_camera.compute_lod();
+    return EngineStats{
+        .canvas_status = m_canvas.status(),
+        .lod = lod,
+        .zoom = m_camera.zoom,
+        .visible_cards = lod == LodLevel::Lod0_Full ? static_cast<u32>(m_visible.size()) : 0u,
+        .glyphs = static_cast<u32>(m_glyphs.size()),
+        .clusters = static_cast<u32>(m_clusters.size()),
+        .selected = static_cast<u32>(m_scene.selection.size()),
+        .cards = m_scene.card_count(),
+        .pending = static_cast<u32>(m_scene.index.pending_items().size()),
+        .text_cache_hits = m_trc.last_hits,
+    };
   }
 
   // A card with an input marker on the left and an output chevron on the right.
@@ -62,7 +195,7 @@ namespace lb
     const auto &cam = m_camera;
     if (cam.compute_lod() == LodLevel::Lod2_Cluster)
       return INVALID_INDEX;
-    return g_app->scene.pick_card(cam.screen_to_world_x(sx), cam.screen_to_world_y(sy));
+    return m_scene.pick_card(cam.screen_to_world_x(sx), cam.screen_to_world_y(sy));
   }
 
   auto Engine::emit_labels(u32 idx) -> void
@@ -82,26 +215,25 @@ namespace lb
     });
   }
 
-  auto Engine::on_frame() -> void
+  auto Engine::on_frame() -> bool
   {
     if (m_canvas.status() == -1)
     {
       std::printf("Canvas2D failed: %s\n", m_canvas.last_error());
-      emscripten_cancel_main_loop();
-      return;
+      return false;
     }
     if (m_canvas.status() != 1)
-      return; // still initializing (init_async)
+      return true; // still initializing (init_async)
 
     auto &s = m_scene;
     // Fold added / hidden cards into a fresh BVH once edits settle (never mid-drag).
-    s.index.rebuild_if_due(s.card_items(), s.card_count(), m_dragging, au::time::monotonic_ns());
+    s.index.rebuild_if_due(s.card_items(), s.card_count(), m_dragging, time::monotonic_ns());
 
     const LodLevel lod = m_camera.compute_lod();
     const Aabb2D frustum = m_camera.visible_bounds(24.0f);
     m_glyphs.clear();
     m_clusters.clear();
-    m_text.begin_frame(m_generation);
+    m_trc.begin_frame(m_generation);
     if (lod == LodLevel::Lod0_Full)
     {
       s.index.query_frustum(frustum, 2000u, s.card_items(), m_visible);
@@ -110,7 +242,7 @@ namespace lb
     }
     else if (lod == LodLevel::Lod2_Cluster)
     {
-      s.index.query_lod2_clusters(frustum, m_camerm_zoom, 18.0f, Canvas2D::MAX_CLUSTERS, s.card_items(), m_clusters);
+      s.index.query_lod2_clusters(frustum, m_camera.zoom, 18.0f, Canvas2D::MAX_CLUSTERS, s.card_items(), m_clusters);
     }
 
     const Canvas2DSceneData scene{
@@ -119,7 +251,7 @@ namespace lb
     Canvas2DFrameParams params{};
     params.camera = m_camera;
     params.lod = lod;
-    params.time_sec = static_cast<f32>((emscripten_get_now() - m_start_ms) * 0.001);
+    params.time_sec = static_cast<f32>(static_cast<f64>(time::monotonic_ns() - m_start_ns) * 1e-9);
     params.selected_card = s.primary;
     params.hovered_card = m_hovered;
     params.dragging_card = m_dragging ? s.primary : INVALID_INDEX;
@@ -127,5 +259,6 @@ namespace lb
     params.clusters = m_clusters;
     // Uploads only the records Scene2D queued in `dirty`, then clears it.
     m_canvas.render_frame(scene, s.dirty, params);
+    return true;
   }
 } // namespace lb
