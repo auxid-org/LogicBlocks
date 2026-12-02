@@ -6,11 +6,11 @@ This file records which parts of LogicBlocks were written by people and which by
 
 ## Key stats
 
-| | Human | Claude Opus 5.5 | All AI |
-| --- | --- | --- | --- |
-| Whole repository, 2,015 lines | **62.6%** | 37.4% | **37.4%** |
-| Library only, 366 lines | **61.2%** | 38.8% | **38.8%** |
-| AI commits | | 7 | 7 |
+| | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | All AI |
+| --- | --- | --- | --- | --- |
+| Whole repository, 2,015 lines | **62.6%** | 37.4% | 0.0% | **37.4%** |
+| Library only, 366 lines | **61.2%** | 38.8% | 0.0% | **38.8%** |
+| AI commits | | 7 | 2 | 9 |
 
 The first commit marked as AI is from 2026-12-03. Percentages are rounded and may not add up to exactly 100.
 
@@ -18,16 +18,16 @@ These numbers follow moved and copied lines back to their source. Without that, 
 
 ## By area
 
-| Area | Lines | Human | Claude Opus 5.5 | Files with no AI code commits |
-| --- | --- | --- | --- | --- |
-| Library | 366 | 224 (61.2%) | 142 (38.8%) | 1 of 5 |
-| WebAssembly entry | 121 | 76 (62.8%) | 45 (37.2%) | 0 of 1 |
-| Examples | 548 | 454 (82.8%) | 94 (17.2%) | 10 of 14 |
-| Tests | 18 | 18 (100.0%) | 0 (0.0%) | 0 of 1 |
-| Build files and presets | 348 | 340 (97.7%) | 8 (2.3%) | 4 of 5 |
-| CI, tools and config | 533 | 150 (28.1%) | 383 (71.9%) | 6 of 8 |
-| README and docs | 81 | 0 (0.0%) | 81 (100.0%) | 0 of 1 |
-| **Total** | 2,015 | 1,262 (62.6%) | 753 (37.4%) | 21 of 35 |
+| Area | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Files with no AI code commits |
+| --- | --- | --- | --- | --- | --- |
+| Library | 366 | 224 (61.2%) | 142 (38.8%) | 0 (0.0%) | 1 of 5 |
+| WebAssembly entry | 121 | 76 (62.8%) | 45 (37.2%) | 0 (0.0%) | 0 of 1 |
+| Examples | 548 | 454 (82.8%) | 94 (17.2%) | 0 (0.0%) | 10 of 14 |
+| Tests | 18 | 18 (100.0%) | 0 (0.0%) | 0 (0.0%) | 0 of 1 |
+| Build files and presets | 348 | 340 (97.7%) | 8 (2.3%) | 0 (0.0%) | 4 of 5 |
+| CI, tools and config | 533 | 150 (28.1%) | 383 (71.9%) | 0 (0.0%) | 6 of 8 |
+| README and docs | 81 | 0 (0.0%) | 81 (100.0%) | 0 (0.0%) | 0 of 1 |
+| **Total** | 2,015 | 1,262 (62.6%) | 753 (37.4%) | 0 (0.0%) | 21 of 35 |
 
 ## Files with AI-written lines
 
@@ -35,42 +35,42 @@ Each count is the number of lines that survive today. The few human lines in fil
 
 ### Library
 
-| File | Lines | Human | Claude Opus 5.5 | What the AI wrote |
-| --- | --- | --- | --- | --- |
-| [src/cpp/engine.cpp](src/cpp/engine.cpp) | 230 | 126 (55%) | 104 | Input handlers, stats() and create() moved from wasm_entry.cpp; platform-neutral frame timing and failure handling |
-| [src/modules/engine.cppm](src/modules/engine.cppm) | 72 | 34 (47%) | 38 | EngineStats, the public input/stats methods and the create() signature |
+| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | What the AI wrote |
+| --- | --- | --- | --- | --- | --- |
+| [src/cpp/engine.cpp](src/cpp/engine.cpp) | 230 | 126 (55%) | 104 | 0 | Input handlers, stats() and create() moved from wasm_entry.cpp; platform-neutral frame timing and failure handling |
+| [src/modules/engine.cppm](src/modules/engine.cppm) | 72 | 34 (47%) | 38 | 0 | EngineStats, the public input/stats methods and the create() signature |
 
 ### WebAssembly entry
 
-| File | Lines | Human | Claude Opus 5.5 |
-| --- | --- | --- | --- |
-| [wasm/wasm_entry.cpp](wasm/wasm_entry.cpp) | 121 | 76 (63%) | 45 |
+| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 |
+| --- | --- | --- | --- | --- |
+| [wasm/wasm_entry.cpp](wasm/wasm_entry.cpp) | 121 | 76 (63%) | 45 | 0 |
 
 ### Examples
 
-| File | Lines | Human | Claude Opus 5.5 |
-| --- | --- | --- | --- |
-| [examples/sandbox/src/App.tsx](examples/sandbox/src/App.tsx) | 21 | 16 (76%) | 5 |
-| [examples/sandbox/src/LogicBlocks.ts](examples/sandbox/src/LogicBlocks.ts) | 110 | 21 (19%) | 89 |
+| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 |
+| --- | --- | --- | --- | --- |
+| [examples/sandbox/src/App.tsx](examples/sandbox/src/App.tsx) | 21 | 16 (76%) | 5 | 0 |
+| [examples/sandbox/src/LogicBlocks.ts](examples/sandbox/src/LogicBlocks.ts) | 110 | 21 (19%) | 89 | 0 |
 
 ### Build files and presets
 
-| File | Lines | Human | Claude Opus 5.5 |
-| --- | --- | --- | --- |
-| [cmake/find_deps.cmake](cmake/find_deps.cmake) | 34 | 26 (76%) | 8 |
+| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 |
+| --- | --- | --- | --- | --- |
+| [cmake/find_deps.cmake](cmake/find_deps.cmake) | 34 | 26 (76%) | 8 | 0 |
 
 ### CI, tools and config
 
-| File | Lines | Human | Claude Opus 5.5 |
-| --- | --- | --- | --- |
-| [.github/workflows/ci.yaml](.github/workflows/ci.yaml) | 125 | 0 (0%) | 125 |
-| [tools/authorship_map.py](tools/authorship_map.py) | 258 | 0 (0%) | 258 |
+| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 |
+| --- | --- | --- | --- | --- |
+| [.github/workflows/ci.yaml](.github/workflows/ci.yaml) | 125 | 0 (0%) | 125 | 0 |
+| [tools/authorship_map.py](tools/authorship_map.py) | 258 | 0 (0%) | 258 | 0 |
 
 ### README and docs
 
-| File | Lines | Human | Claude Opus 5.5 |
-| --- | --- | --- | --- |
-| [README.md](README.md) | 81 | 0 (0%) | 81 |
+| File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 |
+| --- | --- | --- | --- | --- |
+| [README.md](README.md) | 81 | 0 (0%) | 81 | 0 |
 
 AI commits changed these files too, but none of their lines survive:
 
@@ -95,8 +95,10 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
+| `6145ad1` | 2026-12-03 | Gemini 4 Neon + Claude Opus 5.5 | I-A-S | [MAINTAIN]: Replace Logo With Flat-Wire Version |
 | `cda809e` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [MAINTAIN]: README: Lowercase Module Names And lb::Engine |
 | `03b9a8c` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [SRC]: Finish Moving App To lb::Engine |
+| `e92db49` | 2026-12-03 | Gemini 4 Neon + Claude Opus 5.5 | I-A-S | [MAINTAIN]: Add Logo |
 | `6a4fdfd` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [DEPS]: Bump libauxid, Pin IAGHI and IAVis, Keep IAGHI Utils On Desktop |
 | `5ade5a6` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [MAINTAIN]: Rewrite README, Tagline "The Visual Logic Engine" |
 | `84b2f50` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [CI]: Add CI, tools/authorship_map.py And AI-Human-Map.md |
