@@ -8,13 +8,13 @@ This file records which parts of LogicBlocks were written by people and which by
 
 | | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | All AI |
 | --- | --- | --- | --- | --- |
-| Whole repository, 2,015 lines | **62.6%** | 37.4% | 0.0% | **37.4%** |
+| Whole repository, 2,102 lines | **60.0%** | 40.0% | 0.0% | **40.0%** |
 | Library only, 366 lines | **61.2%** | 38.8% | 0.0% | **38.8%** |
-| AI commits | | 7 | 2 | 9 |
+| AI commits | | 8 | 2 | 10 |
 
 The first commit marked as AI is from 2026-12-03. Percentages are rounded and may not add up to exactly 100.
 
-These numbers follow moved and copied lines back to their source. Without that, AI is 38.6% of the repository instead of 37.4%.
+These numbers follow moved and copied lines back to their source. Without that, AI is 41.2% of the repository instead of 40.0%.
 
 ## By area
 
@@ -26,8 +26,8 @@ These numbers follow moved and copied lines back to their source. Without that, 
 | Tests | 18 | 18 (100.0%) | 0 (0.0%) | 0 (0.0%) | 0 of 1 |
 | Build files and presets | 348 | 340 (97.7%) | 8 (2.3%) | 0 (0.0%) | 4 of 5 |
 | CI, tools and config | 533 | 150 (28.1%) | 383 (71.9%) | 0 (0.0%) | 6 of 8 |
-| README and docs | 81 | 0 (0.0%) | 81 (100.0%) | 0 (0.0%) | 0 of 1 |
-| **Total** | 2,015 | 1,262 (62.6%) | 753 (37.4%) | 0 (0.0%) | 21 of 35 |
+| README and docs | 168 | 0 (0.0%) | 168 (100.0%) | 0 (0.0%) | 0 of 2 |
+| **Total** | 2,102 | 1,262 (60.0%) | 840 (40.0%) | 0 (0.0%) | 21 of 36 |
 
 ## Files with AI-written lines
 
@@ -71,6 +71,7 @@ Each count is the number of lines that survive today. The few human lines in fil
 | File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 |
 | --- | --- | --- | --- | --- |
 | [README.md](README.md) | 81 | 0 (0%) | 81 | 0 |
+| [docs/PLAN.md](docs/PLAN.md) | 87 | 0 (0%) | 87 | 0 |
 
 AI commits changed these files too, but none of their lines survive:
 
@@ -95,6 +96,7 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
+| `ebf393f` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [DOCS]: Add Implementation Plan |
 | `6145ad1` | 2026-12-03 | Gemini 4 Neon + Claude Opus 5.5 | I-A-S | [MAINTAIN]: Replace Logo With Flat-Wire Version |
 | `cda809e` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [MAINTAIN]: README: Lowercase Module Names And lb::Engine |
 | `03b9a8c` | 2026-12-03 | Claude Opus 5.5 | I-A-S | [SRC]: Finish Moving App To lb::Engine |
