@@ -12,6 +12,7 @@ export import auxid;
 export import iavis.spatial;
 export import iavis.text;
 export import iavis.scene2d;
+export import iavis.canvas2d;
 
 export namespace lb
 {
@@ -38,15 +39,17 @@ export namespace lb
   using iavis::Card2D;
   using iavis::Marker2D;
   using iavis::Bezier2D;
+  using iavis::TextRunCache;
+  using iavis::Scene2D;
+  using iavis::Canvas2D;
 
   using NodeId = u32;
   using PinId = u32;
   using EdgeId = u32;
   using PinTypeId = u16;
 
-  inline constexpr u32 INVALID_ID = iavis::INVALID_INDEX;
+  inline constexpr u32 INVALID_INDEX = iavis::INVALID_INDEX;
   inline constexpr PinTypeId INVALID_PIN_TYPE = 0xFFFFu;
-  
   inline constexpr f32 CARD_W = 180.0f;
   inline constexpr f32 CARD_H = 96.0f;
   inline constexpr f32 GAP_X = 120.0f;

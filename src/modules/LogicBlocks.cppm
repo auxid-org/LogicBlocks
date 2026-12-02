@@ -11,7 +11,4 @@ export module logicblocks;
 
 export import auxid;
 export import logicblocks.types;
-
-export namespace lb
-{
-}
+export import logicblocks.engine;
