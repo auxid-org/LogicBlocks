@@ -29,7 +29,9 @@ namespace lb
     if (tmpl.name.empty())
       return au::fail(LibraryError::EmptyName);
 
-    if (m_by_name.contains(StringView(tmpl.name)))
+    // Copy-initialised: MSVC rejects the functional cast StringView(tmpl.name).
+    const StringView name = tmpl.name;
+    if (m_by_name.contains(name))
       return au::fail(LibraryError::DuplicateName);
 
     u32 input_count = 0u;
