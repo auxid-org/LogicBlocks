@@ -1,0 +1,98 @@
+// LogicBlocks: The Visual Logic Engine
+//
+// Copyright (C) 2026 I-A-S (ias@iasoft.dev)
+// Copyright (C) 2026 IASoft (PVT) LTD (contact@iasoft.dev)
+//
+// This source code is licensed under the Apache License, Version 2.0.
+// A copy of this license is included in the LICENSE file at the root of this project,
+// and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
+
+export module logicblocks.engine;
+
+import logicblocks.types;
+
+using namespace au;
+
+export namespace lb
+{
+  struct EngineStats
+  {
+    i32 canvas_status = 0; // Canvas2D::status(): -1 failed, 0 initializing, 1 ready
+    LodLevel lod = LodLevel::Lod0_Full;
+    f32 zoom = 1.0f;
+    u32 visible_cards = 0; // only counted at LOD 0
+    u32 glyphs = 0;
+    u32 clusters = 0;
+    u32 selected = 0;
+    u32 cards = 0;
+    u32 pending = 0; // cards waiting for the next BVH rebuild
+    u32 text_cache_hits = 0;
+  };
+
+  // Owns the canvas, camera and scene, and turns pointer input into scene edits.
+  // It knows nothing about the platform: the caller supplies the surface through
+  // `info` and calls on_frame() from its own main loop.
+  class Engine
+  {
+public:
+    // `info.surface_user_data` must stay valid until the canvas is ready.
+    static auto create(const iavis::Canvas2DInitInfo &info, f32 css_width, f32 css_height, f32 dpr)
+        -> Result<memory::Box<Engine>>;
+
+    // Renders one frame. Returns false once the canvas has failed, after
+    // printing the error, so the caller can stop its loop.
+    auto on_frame() -> bool;
+
+    auto resize(f32 fb_width, f32 fb_height, f32 dpr) -> void;
+
+    // Screen coordinates are CSS pixels from the canvas' top-left corner.
+    auto pointer_down(f32 sx, f32 sy, bool shift) -> void;
+    auto pointer_move(f32 sx, f32 sy) -> void;
+    auto pointer_up() -> void;
+    auto wheel(f32 sx, f32 sy, f32 factor) -> void;
+
+    // Adds a card centred on the point, wired from the last clicked card if it's still there.
+    auto add_card_at(f32 sx, f32 sy) -> void;
+    // Hides every selected card with its connectors (Scene2D keeps them for restore_card).
+    auto delete_selected() -> void;
+
+    [[nodiscard]] auto stats() const -> EngineStats;
+
+    ~Engine() = default;
+    Engine(const Engine &) = delete;
+    Engine &operator=(const Engine &) = delete;
+    Engine(Engine &&) = delete;
+    Engine &operator=(Engine &&) = delete;
+
+protected:
+    // Protected rather than private so memory::make_box_protected can build it.
+    Engine() = default;
+
+private:
+    Canvas2D m_canvas;
+    Camera2D m_camera;
+    Scene2D m_scene;
+    TextRunCache m_trc;
+
+    Vec<GlyphQuad> m_glyphs;
+    Vec<Cluster2D> m_clusters;
+    Vec<u32> m_visible;
+
+    bool m_dragging = false;
+    bool m_panning = false;
+
+    f32 m_last_x = 0.0f;
+    f32 m_last_y = 0.0f;
+    u64 m_start_ns = 0;
+
+    u64 m_generation = 1;
+    u32 m_hovered = INVALID_INDEX;
+    u32 m_last_clicked = INVALID_INDEX; // survives the selection clear of a double-click's first press
+
+private:
+    auto add_card(f32 x, f32 y, u32 header, u32 flags) -> u32;
+    auto build_scene() -> void;
+    auto card_at(f32 sx, f32 sy) -> u32;
+    auto emit_labels(u32 idx) -> void;
+  };
+} // namespace lb
