@@ -1,3 +1,12 @@
+// LogicBlocks: The Visual Logic Engine
+//
+// Copyright (C) 2026 I-A-S (ias@iasoft.dev)
+// Copyright (C) 2026 IASoft (PVT) LTD (contact@iasoft.dev)
+//
+// This source code is licensed under the Apache License, Version 2.0.
+// A copy of this license is included in the LICENSE file at the root of this project,
+// and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
+
 module;
 
 #include <auxid/macros.hpp>
@@ -43,13 +52,32 @@ export namespace lb
   using iavis::Scene2D;
   using iavis::Canvas2D;
 
+  using au::String;
+  using au::StringView;
+  using au::Span;
+  using au::Vec;
+
+  // A graph's ids index its Scene2D records directly: NodeId = card, PinId = marker, EdgeId = connector.
   using NodeId = u32;
   using PinId = u32;
   using EdgeId = u32;
   using PinTypeId = u16;
+  using TemplateId = u32;
 
   inline constexpr u32 INVALID_INDEX = iavis::INVALID_INDEX;
   inline constexpr PinTypeId INVALID_PIN_TYPE = 0xFFFFu;
+  inline constexpr TemplateId INVALID_TEMPLATE = iavis::INVALID_INDEX;
+
+  // Node layout (world units). A node is NODE_WIDTH wide; its height is computed by compute_node_height.
+  inline constexpr f32 NODE_WIDTH = 180.0f;
+  inline constexpr f32 NODE_HEADER_HEIGHT = 30.0f;
+  inline constexpr f32 PIN_ROW_HEIGHT = 24.0f;
+  inline constexpr f32 NODE_BOTTOM_PAD = 10.0f;
+  inline constexpr f32 VALUE_ROW_HEIGHT = 30.0f;
+  inline constexpr f32 PIN_MARGIN_X = 15.0f;
+
+  // A node has at most this many pins on each side.
+  inline constexpr u32 MAX_PINS_PER_SIDE = 64u;
   inline constexpr f32 CARD_W = 180.0f;
   inline constexpr f32 CARD_H = 96.0f;
   inline constexpr f32 GAP_X = 120.0f;
@@ -62,4 +90,31 @@ export namespace lb
     Input = 0,
     Output = 1,
   };
-}
+
+  enum class ValueType : u8
+  {
+    None = 0, // the node has no editable value
+    Boolean,
+    Integer,
+    Float,
+    String,
+  };
+
+  // Whether `text` is a valid value of `type`:
+  //   None, String: always.
+  //   Boolean:      exactly "true" or "false".
+  //   Integer:      optional '-', then one or more ASCII digits.
+  //   Float:        optional '-', then digits with at most one '.', at least one digit overall and
+  //                 at least one digit after a '.' ("1", "-0.5", ".5", "-.5" are valid; "", "-", ".", "1.", "1.2.3" are not).
+  [[nodiscard]] auto validate_value_text(ValueType type, StringView text) noexcept -> bool;
+
+  // Height of a node with `inputs` input rows and `outputs` output rows:
+  //   NODE_HEADER_HEIGHT + max(inputs, outputs, 1) * PIN_ROW_HEIGHT + NODE_BOTTOM_PAD
+  //   (+ VALUE_ROW_HEIGHT if has_value).
+  [[nodiscard]] constexpr auto compute_node_height(u32 inputs, u32 outputs, bool has_value) noexcept -> f32
+  {
+    const u32 rows = std::max({inputs, outputs, 1u});
+    return NODE_HEADER_HEIGHT + static_cast<f32>(rows) * PIN_ROW_HEIGHT + NODE_BOTTOM_PAD +
+           (has_value ? VALUE_ROW_HEIGHT : 0.0f);
+  }
+} // namespace lb
