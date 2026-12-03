@@ -8,6 +8,7 @@ set(SRC_FILES
     "cpp/history_test.cpp"
     "cpp/editor_test.cpp"
     "cpp/project_test.cpp"
+    "cpp/workspace_test.cpp"
 )
 
 add_executable(TestSuite ${SRC_FILES})

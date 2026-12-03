@@ -134,4 +134,11 @@ namespace lb
 
     return layout.tiles_x * layout.tiles_y * DEMO_TILE_NODES;
   }
+
+  auto build_demo_project(Project &project, const DemoLayout &layout) -> au::ResultT<u32, DemoError>
+  {
+    (void)project;
+    (void)layout;
+    return au::fail(DemoError::BuildFailed);
+  }
 } // namespace lb
