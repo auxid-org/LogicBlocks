@@ -79,6 +79,7 @@ export namespace lb
   // A call node (in any graph, including the function's own) has title = function name; inputs:
   // exec "" then each input parameter; outputs: exec "" then each output. Its NodeKind is Call and
   // its node_symbol() is the function. Entry and Return nodes also carry the function's symbol.
+  // None of these nodes has a template (node_template() is INVALID_TEMPLATE).
   //
   // The project is not copyable or movable: its graphs point at its TypeRegistry.
   class Project
@@ -105,16 +106,17 @@ public:
     // --- Functions ---
     [[nodiscard]] auto function_count() const noexcept -> u32;
     [[nodiscard]] auto find_function(StringView name) const noexcept -> SymbolId; // INVALID_SYMBOL if none
-    [[nodiscard]] auto function_name(SymbolId fn) const noexcept -> StringView;
+    [[nodiscard]] auto function_name(SymbolId fn) const noexcept -> StringView; // empty if invalid
     [[nodiscard]] auto function_signature(SymbolId fn) const noexcept -> const Signature *; // nullptr if invalid
-    [[nodiscard]] auto function_graph(SymbolId fn) const noexcept -> GraphId;
+    [[nodiscard]] auto function_graph(SymbolId fn) const noexcept -> GraphId; // INVALID_GRAPH if invalid
     // The current Entry / Return node (set_signature replaces them). INVALID_INDEX if invalid.
     [[nodiscard]] auto function_entry(SymbolId fn) const noexcept -> NodeId;
     [[nodiscard]] auto function_return(SymbolId fn) const noexcept -> NodeId;
 
     // Creates the symbol and its graph as described above. Checks, in order: EmptyName,
-    // DuplicateName, DuplicateParam, InvalidPinType, TooManyPins. Empty parameter names are
-    // allowed but count as names for DuplicateParam.
+    // DuplicateName, DuplicateParam, InvalidPinType, TooManyPins; each check covers inputs and
+    // outputs before the next one runs. Empty parameter names are allowed but count as names for
+    // DuplicateParam.
     auto add_function(StringView name, const Signature &signature) -> au::ResultT<SymbolId, ProjectError>;
 
     // Adds a call node for `fn` with its top-left corner at (x, y) and records the call site.
@@ -127,16 +129,19 @@ public:
 
     // Renames the function, its graph, its Entry node and all its call nodes (removed ones too, so
     // a restore shows the new name). Errors: InvalidSymbol, EmptyName, DuplicateName (renaming to
-    // the current name is not an error). Returns the number of call nodes retitled.
+    // the current name is not an error). Returns the number of call nodes, live or removed, of the
+    // function (all of them are retitled, also when the name is unchanged).
     auto rename_function(SymbolId fn, StringView name) -> au::ResultT<u32, ProjectError>;
 
     // Changes the function's parameters. Validates like add_function (InvalidSymbol first, then
     // DuplicateParam, InvalidPinType, TooManyPins), then replaces the Entry, the Return and every
     // live call node with a new node at the same top-left corner built from the new signature.
-    // For each live edge of a replaced node, the replacement's counterpart pin is the exec pin for
-    // an exec pin, else the pin with the same direction and name; the edge is rebuilt from the
-    // other end to the counterpart if that exists and Graph::connect accepts it (kept), else it is
-    // dropped. Each old node is removed (Graph::remove_node) before its edges are rebuilt.
+    // Graph by graph: first every affected node of the graph is replaced and the old one removed
+    // (Graph::remove_node), collecting the live edges it hid; then each collected edge is rebuilt
+    // once, in ascending EdgeId order. An end on a replaced node maps to its counterpart: the exec
+    // pin for an exec pin, else the pin with the same direction and name (an end on any other node
+    // stays). The edge is kept if both ends map and Graph::connect accepts them, else dropped; each
+    // original edge counts once in edges_kept or edges_dropped.
     // Removed call nodes are left as they are. Graph histories that refer to replaced nodes are the
     // caller's to clear (see SignatureChange::graphs).
     auto set_signature(SymbolId fn, const Signature &signature) -> au::ResultT<SignatureChange, ProjectError>;

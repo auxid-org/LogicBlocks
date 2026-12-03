@@ -92,7 +92,7 @@ public:
     // Stores the text and sets or clears CARD_FLAG_ERROR. Returns whether the text is valid.
     // False (and nothing stored) for a node with ValueType::None or an invalid id.
     auto set_value(NodeId node, StringView text) -> bool;
-    // Changes the title, also of a removed node. False for an invalid id.
+    // Changes the title, also of a removed node. True for any valid id, even if the title is unchanged.
     auto set_node_title(NodeId node, StringView title) -> bool;
 
     // --- Counts ---
