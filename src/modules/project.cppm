@@ -71,13 +71,17 @@ export namespace lb
     SizeMismatch,       // header file_size != buffer size
     BadDirectory,       // section_count, directory bounds or hash, a fourcc, the order, or a section out of bounds
     BadHash,            // a section's or a graph block's hash does not match
-    BadStrings,         // STRS: counts exceed the section, ends decrease or run past the data, string 0 not ""
+    BadStrings,         // STRS: count 0, counts exceed the section, ends decrease, the last end is not the data
+                        // size, or string 0 is not ""
     BadTypes,           // TYPE: bad string index, type 0 not "exec" or type 1 not "any", a duplicate name
     BadGraphs,          // GRPH or GBLK: bad counts, kinds, names (empty or duplicate), symbols, block bounds,
                         // or node / pin / edge content (string index, type id, kind, value type, pin
                         // count sum, MAX_PINS_PER_SIDE, an edge that Graph::connect would reject)
-    BadFunctions,       // FUNC: bad string or type index, a graph that is not that function's graph,
-                        // an entry / return / call site that is not that function's Entry / Return / Call node
+    BadFunctions,       // FUNC: bad string or type index, an exec / invalid or duplicate parameter, a graph
+                        // that is not that function's graph (kind Function, its symbol, its name), an
+                        // entry / return / call site that is not that function's Entry / Return / Call
+                        // node, or such a node whose pins do not match the signature exactly
+                        // (as add_function / add_call would build them)
   };
 
   // Why import_lbg() rejected a .lbg file (the single-graph LBG1 format of earlier LogicBlocks builds).
@@ -91,8 +95,9 @@ export namespace lb
     MissingChunk,       // TYPE, STRP, NODE, PINS or EDGE missing
     BadChunk,           // unknown codec, LZ4 data that does not decode to raw_bytes, or a size that does
                         // not match the header counts
-    BadContent,         // a string slice out of bounds, a type, pin or node index out of range, or more
-                        // than MAX_PINS_PER_SIDE pins on a side
+    BadContent,         // a string slice out of bounds; a type, pin or node index out of range; a pin whose
+                        // node index is not the node whose pin range holds it; a pin direction or value
+                        // type out of range; or more than MAX_PINS_PER_SIDE pins on a side
     DuplicateName,      // a graph with the requested name exists (or the name is empty)
   };
 
@@ -210,8 +215,9 @@ public:
     [[nodiscard]] auto is_graph_loaded(GraphId id) const noexcept -> bool;
 
     // Adds the graph of a .lbg file as a new Main-kind graph named `graph_name`. LBG pin types map
-    // by name: an exec type to EXEC_TYPE, an "any" type to ANY_TYPE, any other name is added to the
-    // TypeRegistry with the file's colour (an existing type keeps its colour). Each node becomes a
+    // by their flags first: is_exec (bit 0) to EXEC_TYPE, is_any (bit 1) to ANY_TYPE, whatever
+    // their names; any other type maps by name, added to the TypeRegistry with the file's colour
+    // if missing (an existing type keeps its colour). Each node becomes a
     // Builtin node without a template (title = node name, the file's header colour, position,
     // value type and value, pins in file order); each edge is connected with Graph::connect, and
     // rejected ones are counted as dropped. Nothing is added on error.
@@ -221,7 +227,7 @@ public:
     // pending graph. Ids are the dense ids save() writes, so to_text() of a project equals
     // to_text() of the project saved and loaded again. One item per line, "\n" after each line,
     // two spaces of indent per level, strings in double quotes with \\ \" \n and \xHH (other
-    // bytes < 0x20) escaped, numbers in decimal, floats as printf "%g", rgba as 8 uppercase hex
+    // bytes < 0x20, HH uppercase) escaped, numbers in decimal, floats as printf "%g", rgba as 8 uppercase hex
     // digits of the u32:
     //   types <count>
     //     <id> "<name>" <rgba>
