@@ -73,6 +73,19 @@ namespace lb
         graph.set_value(edit.nodes[0], val);
       }
       break;
+    case EditKind::Group:
+      graph.ungroup(edit.group);
+      break;
+    case EditKind::Collapse:
+      graph.expand(edit.group);
+      break;
+    case EditKind::Expand:
+      graph.collapse(edit.group);
+      break;
+    case EditKind::Ungroup:
+      if (graph.regroup(edit.group) && edit.was_collapsed)
+        graph.collapse(edit.group);
+      break;
     }
 
     m_redo.push_back(std::move(edit));
@@ -122,6 +135,19 @@ namespace lb
         const StringView val = edit.after;
         graph.set_value(edit.nodes[0], val);
       }
+      break;
+    case EditKind::Group:
+      if (graph.regroup(edit.group))
+        graph.collapse(edit.group);
+      break;
+    case EditKind::Collapse:
+      graph.collapse(edit.group);
+      break;
+    case EditKind::Expand:
+      graph.expand(edit.group);
+      break;
+    case EditKind::Ungroup:
+      graph.ungroup(edit.group);
       break;
     }
 

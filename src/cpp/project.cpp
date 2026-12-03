@@ -121,6 +121,7 @@ namespace lb
         desc.header_rgba = CALL_HEADER_RGBA;
         break;
       case NodeKind::Builtin:
+      case NodeKind::Group:
         break;
       }
 
@@ -369,7 +370,8 @@ namespace lb
 
     for (const CallSite &site : m_functions[fn].call_sites)
     {
-      if (!m_graphs[site.graph].loaded || m_graphs[site.graph].graph->is_node_live(site.node))
+      if (!m_graphs[site.graph].loaded ||
+          m_graphs[site.graph].graph->node_state(site.node) != RecordState::Removed)
         result.push_back(site);
     }
     return result;
@@ -443,7 +445,7 @@ namespace lb
       for (usize i = 0u; i < fn_entry.call_sites.size(); ++i)
       {
         const CallSite &site = fn_entry.call_sites[i];
-        if (site.graph == gid && g.is_node_live(site.node))
+        if (site.graph == gid && g.node_state(site.node) != RecordState::Removed)
           affected.push_back(AffectedNode{.old_node = site.node, .kind = NodeKind::Call, .call_site_index = i});
       }
 
@@ -451,6 +453,19 @@ namespace lb
         continue;
 
       change.graphs.push_back(gid);
+
+      Vec<GroupId> recollapse_groups;
+      for (const AffectedNode &target : affected)
+      {
+        const GroupId grp = g.node_group(target.old_node);
+        if (grp != INVALID_GROUP && g.is_group_collapsed(grp))
+        {
+          if (std::find(recollapse_groups.begin(), recollapse_groups.end(), grp) == recollapse_groups.end())
+            recollapse_groups.push_back(grp);
+        }
+      }
+      for (GroupId grp : recollapse_groups)
+        (void)g.expand(grp);
 
       Vec<ReplacedNode> replacements;
       replacements.reserve(affected.size());
@@ -460,6 +475,8 @@ namespace lb
       {
         const Aabb2D rect = g.node_rect(target.old_node);
         const NodeId new_node = add_function_node(g, target.kind, fn, fn_name, signature, rect.min_x, rect.min_y);
+        if (g.node_group(target.old_node) != INVALID_GROUP)
+          (void)g.replace_group_member(target.old_node, new_node);
         g.remove_node(target.old_node, &collected_edges);
         replacements.push_back(ReplacedNode{.old_node = target.old_node, .new_node = new_node});
         ++change.nodes_replaced;
@@ -476,12 +493,28 @@ namespace lb
           fn_entry.call_sites[target.call_site_index].node = new_node;
           break;
         case NodeKind::Builtin:
+        case NodeKind::Group:
           break;
         }
       }
 
       std::sort(collected_edges.begin(), collected_edges.end());
       collected_edges.erase(std::unique(collected_edges.begin(), collected_edges.end()), collected_edges.end());
+
+      for (EdgeId old_edge : collected_edges)
+      {
+        const NodeId ends[2] = {g.pin_node(g.edge_source(old_edge)), g.pin_node(g.edge_target(old_edge))};
+        for (NodeId end_node : ends)
+        {
+          const GroupId grp = g.node_group(end_node);
+          if (grp != INVALID_GROUP && g.is_group_collapsed(grp))
+          {
+            (void)g.expand(grp);
+            if (std::find(recollapse_groups.begin(), recollapse_groups.end(), grp) == recollapse_groups.end())
+              recollapse_groups.push_back(grp);
+          }
+        }
+      }
 
       const Span<const ReplacedNode> repl_span(replacements.data(), replacements.size());
       for (EdgeId old_edge : collected_edges)
@@ -493,6 +526,9 @@ namespace lb
         else
           ++change.edges_dropped;
       }
+
+      for (GroupId grp : recollapse_groups)
+        (void)g.collapse(grp);
     }
 
     fn_entry.signature = signature;

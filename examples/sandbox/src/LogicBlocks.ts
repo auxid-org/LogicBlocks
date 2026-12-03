@@ -27,6 +27,8 @@ export interface LogicBlocksModule {
     _lb_double_click(sx: number, sy: number): number;
     _lb_add_card(sx: number, sy: number): void;
     _lb_delete_selected(): void;
+    _lb_group_selected(): number;
+    _lb_ungroup_selected(): number;
     _lb_undo(): void;
     _lb_redo(): void;
     _lb_cancel(): void;
@@ -302,6 +304,10 @@ export class LogicBlocks {
                 e.preventDefault();
                 if (e.shiftKey) mod._lb_redo();
                 else mod._lb_undo();
+            } else if (modKey && key === "g" && !e.altKey) {
+                e.preventDefault();
+                if (e.shiftKey) mod._lb_ungroup_selected();
+                else mod._lb_group_selected();
             } else if (modKey && key === "y" && !e.shiftKey && !e.altKey) {
                 e.preventDefault();
                 mod._lb_redo();

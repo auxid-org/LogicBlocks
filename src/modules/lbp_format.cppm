@@ -37,6 +37,17 @@ import logicblocks.types;
 //   "GBLK" graph blocks, one per graph, each:
 //          node_count LbpNode, then pin_count LbpPin (each node's pins contiguous, in node order
 //          and pin order), then edge_count LbpEdge.
+//   "GRUP" groups (optional; present only if some graph has a group to save, and then last):
+//          u32 graph_count (= the GRPH count), then per graph, in GraphId order:
+//          u32 group_count, then per group {u32 title, u32 collapsed (0 / 1), u32 member_count,
+//          u32 members[member_count]} (saved node ids). GroupIds are dense per graph on load.
+//          header.section_count is 5 without GRUP and 6 with it.
+//
+// Groups: dissolved groups are not saved; members are listed by saved node id in member order,
+// Removed members dropped, and a group left with no member is not saved. Members of a collapsed
+// group and the edges it hides are saved as live records (with their real positions); proxy
+// nodes and proxy edges are never saved, and a node of kind Group (4) in GBLK is BadGraphs. On
+// load, saved groups are re-added in order and the collapsed ones collapsed (new proxies).
 //
 // Only live records are written: removed nodes and edges are dropped and the rest renumbered in
 // their original order (so a saved and reloaded graph has dense ids). Call sites in FUNC refer to
@@ -47,14 +58,15 @@ export namespace lb
   inline constexpr char LBP_MAGIC[4] = {'L', 'B', 'P', '1'};
   inline constexpr u16 LBP_VERSION_MAJOR = 1u;
   inline constexpr u16 LBP_VERSION_MINOR = 0u;
-  inline constexpr u32 LBP_SECTION_COUNT = 5u;
+  inline constexpr u32 LBP_SECTION_COUNT = 5u;           // without GRUP
+  inline constexpr u32 LBP_SECTION_COUNT_WITH_GROUPS = 6u;
 
   struct LbpHeader
   {
     char magic[4];         // "LBP1"
     u16 version_major;     // readers reject a different major version
     u16 version_minor;     // readers accept any minor version
-    u32 section_count;     // LBP_SECTION_COUNT
+    u32 section_count;     // LBP_SECTION_COUNT or LBP_SECTION_COUNT_WITH_GROUPS
     u32 flags;             // 0
     u64 file_size;         // total bytes, must equal the buffer size
     u64 directory_hash;    // lbp_hash of the section directory bytes

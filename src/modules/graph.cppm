@@ -27,7 +27,26 @@ export namespace lb
     IncompatibleTypes, // connect(): TypeRegistry::compatible() is false
     DuplicateEdge,     // connect(): a live edge already joins these two pins
     PinOccupied,       // connect(): the input is a data pin, or the output an exec pin, that already has a live edge
+    GroupPin,          // connect(): a pin is on a group's proxy node (checked right after DeadNode)
   };
+
+  enum class GroupError : u8
+  {
+    Empty,          // add_group(): no members
+    InvalidNode,    // add_group(): a member is invalid, not live, a proxy node, or listed twice
+    AlreadyGrouped, // add_group(): a member belongs to another group that is not dissolved
+  };
+
+  // A node's or edge's state. Removed is what remove_* does; Collapsed means hidden only because a
+  // collapsed group holds the node (or an end of the edge). Both are hidden and not live.
+  enum class RecordState : u8
+  {
+    Live,
+    Removed,
+    Collapsed,
+  };
+
+  inline constexpr u32 GROUP_HEADER_RGBA = 0xFF6B4A3Cu;
 
   struct NodeDesc
   {
@@ -137,6 +156,66 @@ public:
     [[nodiscard]] auto edge_source(EdgeId edge) const noexcept -> PinId; // the output pin
     [[nodiscard]] auto edge_target(EdgeId edge) const noexcept -> PinId; // the input pin
 
+    // --- Groups ---
+    // A group is a titled set of nodes that can collapse into one proxy node. Groups are never
+    // erased: ungroup() dissolves one and regroup() brings it back, so GroupIds stay valid. A node
+    // belongs to at most one group that is not dissolved; groups do not nest.
+    //
+    // collapse(g) hides the group's live members (state Collapsed) and every live or Collapsed edge
+    // touching them, and shows the proxy node instead (NodeKind::Group, node_group() == g):
+    //   title = group title, header GROUP_HEADER_RGBA, top-left = the min corner of the live
+    //   members' rects, height from compute_node_height(inputs, outputs, false).
+    //   Its pins are the boundary pins: every pin of a live member with a live or Collapsed edge to a
+    //   node outside the group, in member order then pin order; each keeps its type and direction,
+    //   and is named "<member title>: <pin name>", or "<member title>" if the pin name is empty.
+    //   If the boundary pins are the same as at the group's previous collapse, the previous proxy
+    //   node is restored instead of making a new one (so undo / redo keep stable ids); collapse
+    //   then sets its title to the current group title and its top-left as above.
+    // expand(g) hides the proxy and brings the Collapsed members back to Live.
+    // An edge is drawn through its visible ends: a pin of a Live node is visible as itself; a pin of
+    // a Collapsed node as its group's proxy pin for it. A real edge whose ends are both Live is
+    // Live; otherwise, if both visible ends exist and are on different nodes, a proxy edge joins
+    // them (proxy edges are reused for the same real edge and visible ends), else nothing is drawn.
+    // Collapsing or expanding recomputes this for every edge touching the group.
+    //
+    // Proxy nodes and proxy edges are view-only: connect() rejects their pins (GroupPin),
+    // remove_node, remove_edge, restore_*, set_value and set_node_title return false for them, and
+    // they are never saved. move_node on a proxy moves it and every member of its group (Removed
+    // ones included) by the same delta. A removed member stays Removed through collapse and expand; restore_node of a member
+    // while its group is collapsed returns false. A group with no live member cannot collapse.
+    // Counts (live_node_count, live_edge_count, error_node_count) count Live real records only:
+    // proxies and Collapsed records are not counted. A proxy node or proxy edge is Live while shown
+    // and Removed while hidden (node_state / edge_state).
+    auto add_group(Span<const NodeId> members, StringView title) -> au::ResultT<GroupId, GroupError>;
+    auto collapse(GroupId group) -> bool; // false if invalid, dissolved, already collapsed, or no live member
+    auto expand(GroupId group) -> bool;   // false if invalid, dissolved or not collapsed
+    // Expands the group if needed, then dissolves it (its members are free to join other groups).
+    auto ungroup(GroupId group) -> bool; // false if invalid or already dissolved
+    // Undoes ungroup(): the group is active again (expanded). False if invalid, not dissolved, or a
+    // member now belongs to another group that is not dissolved.
+    auto regroup(GroupId group) -> bool;
+    auto set_group_title(GroupId group, StringView title) -> bool; // also retitles its proxies
+    // Puts `replacement` in `old_member`'s place in the members of `old_member`'s group (same
+    // position). For Project::set_signature: the group must be expanded and not dissolved,
+    // `replacement` live and in no group that is not dissolved. False otherwise.
+    auto replace_group_member(NodeId old_member, NodeId replacement) -> bool;
+
+    [[nodiscard]] auto group_count() const noexcept -> u32; // includes dissolved groups
+    [[nodiscard]] auto group_title(GroupId group) const noexcept -> StringView;
+    [[nodiscard]] auto group_members(GroupId group) const noexcept -> Span<const NodeId>; // as given to add_group
+    [[nodiscard]] auto is_group_collapsed(GroupId group) const noexcept -> bool;
+    [[nodiscard]] auto is_group_dissolved(GroupId group) const noexcept -> bool; // true for an invalid id
+    // The current proxy node while collapsed, else INVALID_INDEX.
+    [[nodiscard]] auto group_proxy(GroupId group) const noexcept -> NodeId;
+    // For a member, its group that is not dissolved; for a proxy node, its group; else INVALID_GROUP.
+    [[nodiscard]] auto node_group(NodeId node) const noexcept -> GroupId;
+    [[nodiscard]] auto node_state(NodeId node) const noexcept -> RecordState; // Removed for an invalid id
+    [[nodiscard]] auto edge_state(EdgeId edge) const noexcept -> RecordState; // Removed for an invalid id
+    [[nodiscard]] auto is_proxy_node(NodeId node) const noexcept -> bool;
+    [[nodiscard]] auto is_proxy_edge(EdgeId edge) const noexcept -> bool;
+    // For a proxy pin, the member pin it stands for; for any other pin (an invalid id too), the pin itself.
+    [[nodiscard]] auto proxy_pin_source(PinId pin) const noexcept -> PinId;
+
     // --- Rendering ---
     [[nodiscard]] auto scene() noexcept -> iavis::Scene2D &
     {
@@ -168,6 +247,25 @@ private:
     Vec<PinDirection> m_pin_dir;
     Vec<u32> m_pin_row;
     Vec<String> m_pin_name;
+
+    // Groups (see the Groups section)
+    struct GroupRecord
+    {
+      String title;
+      Vec<NodeId> members;
+      bool collapsed = false;
+      bool dissolved = false;
+      NodeId proxy = INVALID_INDEX;      // current or last proxy node
+      Vec<PinId> proxy_sources;          // member pin behind each pin of `proxy`
+      Vec<EdgeId> collapsed_edges;       // real edges hidden by the last collapse
+    };
+    Vec<GroupRecord> m_groups;
+    Vec<GroupId> m_node_group_of;        // per node: member's group, or the proxy's group
+    Vec<RecordState> m_node_state;       // per node
+    Vec<RecordState> m_edge_state;       // per edge
+    Vec<u8> m_edge_is_proxy;             // per edge
+    Vec<u8> m_node_is_proxy;             // per node
+    Vec<PinId> m_proxy_pin_source;       // per pin (INVALID_INDEX unless a proxy pin)
 
     u32 m_live_nodes = 0;
     u32 m_live_edges = 0;

@@ -22,6 +22,10 @@ export namespace lb
     AddEdge,     // edges[0] was connected; `replaced` was removed first to free a pin (or INVALID_INDEX)
     RemoveEdges, // `edges` were removed
     SetValue,    // nodes[0]'s value changed from `before` to `after`
+    Group,       // `group` was created (Graph::add_group) and collapsed
+    Collapse,    // `group` was collapsed
+    Expand,      // `group` was expanded
+    Ungroup,     // `group` was dissolved; `was_collapsed` says whether it was collapsed before
   };
 
   // One user-level step, recorded after it has been applied to the graph. Because Graph never
@@ -34,6 +38,10 @@ export namespace lb
   //   AddEdge:     remove_edge(edges[0]), then restore_edge(replaced) if valid.
   //   RemoveEdges: restore_edge for each edge.
   //   SetValue:    set_value(nodes[0], before).
+  //   Group:       ungroup(group).            Redo: regroup(group), then collapse(group).
+  //   Collapse:    expand(group).             Redo: collapse(group).
+  //   Expand:      collapse(group).           Redo: expand(group).
+  //   Ungroup:     regroup(group), then collapse(group) if was_collapsed.   Redo: ungroup(group).
   // Redo of AddNodes restores the nodes, then the edges; redo of RemoveNodes removes the nodes
   // again; redo of AddEdge removes `replaced` (if valid) and then restores edges[0].
   struct Edit
@@ -46,6 +54,8 @@ export namespace lb
     f32 dy = 0.0f;
     String before;
     String after;
+    GroupId group = INVALID_GROUP;
+    bool was_collapsed = false;
   };
 
   // Undo and redo stacks for one graph.

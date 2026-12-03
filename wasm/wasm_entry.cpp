@@ -107,6 +107,16 @@ extern "C"
       g_engine->delete_selected();
   }
 
+  EMSCRIPTEN_KEEPALIVE auto lb_group_selected() -> u32
+  {
+    return g_engine && g_engine->group_selected({}) ? 1 : 0;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_ungroup_selected() -> u32
+  {
+    return g_engine && g_engine->ungroup_selected() ? 1 : 0;
+  }
+
   EMSCRIPTEN_KEEPALIVE auto lb_undo() -> void
   {
     if (g_engine)

@@ -32,7 +32,8 @@ export namespace lb
   };
 
   // What is under a point, by priority: a pin within PIN_PICK_RADIUS_PX (nearest wins), then a
-  // node, then an edge within EDGE_PICK_DISTANCE_PX, else Empty. Only the field for `target` is set;
+  // node, then an edge within EDGE_PICK_DISTANCE_PX, else Empty. A pin on a group's proxy node is
+  // picked as that Node (proxies are view-only, so no wire starts from them). Only the field for `target` is set;
   // the others are INVALID_INDEX, except that `node` is also set to the pin's node for a Pin.
   struct Pick
   {
@@ -112,14 +113,27 @@ public:
     // occupying the pin (the data input, or the exec output) and connects again. Records AddEdge
     // with the removed edge in `replaced`. On failure nothing changes and nothing is recorded.
     auto connect(PinId a, PinId b) -> au::ResultT<EdgeId, GraphError>;
-    // Removes the selected edge if there is one, else every selected live node (RemoveNodes, with
-    // the hidden edges in removal order). Clears the edge selection. False if nothing was removed.
+    // Removes the selected edge if there is one, else every selected live node except proxies
+    // (RemoveNodes, with the hidden edges in removal order). Clears the edge selection. False if
+    // nothing was removed.
     auto delete_selection() -> bool;
     // Stores the text (Graph::set_value) and records SetValue. Returns whether an edit was
     // recorded: true also for text that is invalid for the value type (it is stored and the node
     // flagged). False, recording nothing, for an invalid or removed node, a node without a value,
     // or text equal to the current value.
     auto set_value(NodeId node, StringView text) -> bool;
+
+    // --- Groups (each successful one records exactly one Edit) ---
+    // Groups the selected live nodes (selection order, proxies skipped) under `title` and
+    // collapses the group; records Group and selects only the proxy. INVALID_GROUP, recording
+    // nothing, if Graph::add_group or collapse fails.
+    auto group_selection(StringView title) -> GroupId;
+    // On a proxy node: expands its group (Expand). On a live member of an expanded group that is
+    // not dissolved: collapses it (Collapse). False otherwise.
+    auto toggle_group(NodeId node) -> bool;
+    // Dissolves the group of a proxy node or member (Ungroup, with was_collapsed). False if the
+    // node has no group that is not dissolved.
+    auto ungroup(NodeId node) -> bool;
 
     // Cancel any gesture, then History::undo / redo. Afterwards an edge selection or hover that
     // is no longer live is cleared.

@@ -179,7 +179,7 @@ namespace lb
 
       for (u32 nid = 0u; nid < nc; ++nid)
       {
-        if (!g.is_node_live(nid))
+        if (g.is_proxy_node(nid) || g.node_state(nid) == RecordState::Removed)
           continue;
         const u32 new_nid = static_cast<u32>(r.live_nodes.size());
         r.node_remap[nid] = new_nid;
@@ -196,7 +196,7 @@ namespace lb
 
       for (u32 eid = 0u; eid < ec; ++eid)
       {
-        if (g.is_edge_live(eid))
+        if (!g.is_proxy_edge(eid) && g.edge_state(eid) != RecordState::Removed)
           r.live_edges.push_back(eid);
       }
       return r;
@@ -263,6 +263,8 @@ namespace lb
         return "entry";
       case NodeKind::Return:
         return "return";
+      case NodeKind::Group:
+        return "group";
       }
       return "builtin";
     }
@@ -310,6 +312,8 @@ namespace lb
       u64 block_size = 0u;
       u64 block_hash = 0u;
       ParsedGraphBlock block;
+      usize grup_start = 0u;
+      usize grup_end = 0u;
     };
 
     struct ParsedFunction
@@ -371,7 +375,8 @@ namespace lb
     }
 
     auto decode_block_into_graph(Graph &g, const NodeLibrary &library, Span<const String> strings,
-                                 u32 node_count, u32 pin_count, u32 edge_count, Span<const u8> block) -> void
+                                 u32 node_count, u32 pin_count, u32 edge_count, Span<const u8> block,
+                                 Span<const u8> grup_entry) -> void
     {
       const u8 *nodes_ptr = block.data();
       const u8 *pins_ptr = nodes_ptr + static_cast<usize>(node_count) * sizeof(LbpNode);
@@ -429,6 +434,30 @@ namespace lb
         (void)g.connect(le.source, le.target);
       }
 
+      if (!grup_entry.empty())
+      {
+        const u32 group_count = read_u32_le(grup_entry.data());
+        usize pos = 4u;
+        Vec<NodeId> members;
+        for (u32 gi = 0u; gi < group_count; ++gi)
+        {
+          const u32 title_idx = read_u32_le(grup_entry.data() + pos);
+          const u32 collapsed = read_u32_le(grup_entry.data() + pos + 4u);
+          const u32 member_count = read_u32_le(grup_entry.data() + pos + 8u);
+          pos += 12u;
+          members.resize(member_count);
+          for (u32 mi = 0u; mi < member_count; ++mi)
+          {
+            members[mi] = read_u32_le(grup_entry.data() + pos);
+            pos += 4u;
+          }
+          const GroupId gid =
+              g.add_group(Span<const NodeId>(members.data(), members.size()), strings[title_idx]).unwrap();
+          if (collapsed != 0u)
+            (void)g.collapse(gid);
+        }
+      }
+
       g.scene().finalize();
     }
   } // namespace
@@ -476,7 +505,7 @@ namespace lb
       for (const CallSite &site : fn.call_sites)
       {
         const Graph &cg = *m_graphs[site.graph].graph;
-        if (cg.is_node_live(site.node))
+        if (!cg.is_proxy_node(site.node) && cg.node_state(site.node) != RecordState::Removed)
         {
           live_calls.push_back(LbpCallSiteDisk{
               .graph = site.graph,
@@ -609,24 +638,87 @@ namespace lb
       append_bytes(grph_sec, &grec, sizeof(grec));
     }
 
-    // 4. STRS section (now all strings have been interned)
+    // 4. Optional GRUP section (before STRS so saved group titles are interned)
+    bool has_groups_to_save = false;
+    for (u32 gid = 0u; gid < gcount && !has_groups_to_save; ++gid)
+    {
+      const Graph &g = *m_graphs[gid].graph;
+      const GraphRemap &rm = remaps[gid];
+      const u32 gc = g.group_count();
+      for (u32 grp = 0u; grp < gc; ++grp)
+      {
+        if (g.is_group_dissolved(grp))
+          continue;
+        for (NodeId m : g.group_members(grp))
+        {
+          if (m < rm.node_remap.size() && rm.node_remap[m] != INVALID_INDEX)
+          {
+            has_groups_to_save = true;
+            break;
+          }
+        }
+        if (has_groups_to_save)
+          break;
+      }
+    }
+
+    Vec<u8> grup_sec;
+    if (has_groups_to_save)
+    {
+      append_u32(grup_sec, gcount);
+      Vec<u32> members;
+      for (u32 gid = 0u; gid < gcount; ++gid)
+      {
+        const Graph &g = *m_graphs[gid].graph;
+        const GraphRemap &rm = remaps[gid];
+        const u32 gc = g.group_count();
+        const usize count_pos = grup_sec.size();
+        append_u32(grup_sec, 0u);
+        u32 saved_count = 0u;
+        for (u32 grp = 0u; grp < gc; ++grp)
+        {
+          if (g.is_group_dissolved(grp))
+            continue;
+          members.clear();
+          for (NodeId m : g.group_members(grp))
+          {
+            if (m < rm.node_remap.size() && rm.node_remap[m] != INVALID_INDEX)
+              members.push_back(rm.node_remap[m]);
+          }
+          if (members.empty())
+            continue;
+          ++saved_count;
+          append_u32(grup_sec, interner.intern(g.group_title(grp)));
+          append_u32(grup_sec, g.is_group_collapsed(grp) ? 1u : 0u);
+          append_u32(grup_sec, static_cast<u32>(members.size()));
+          append_bytes(grup_sec, members.data(), members.size() * sizeof(u32));
+        }
+        AU_UNSAFE std::memcpy(grup_sec.data() + count_pos, &saved_count, sizeof(saved_count));
+      }
+    }
+
+    // 5. STRS section (now all strings have been interned)
     Vec<u8> strs_sec = interner.serialize();
 
-    const char fourccs[LBP_SECTION_COUNT][4] = {
+    const u32 sec_count = has_groups_to_save ? LBP_SECTION_COUNT_WITH_GROUPS : LBP_SECTION_COUNT;
+    const char fourccs[LBP_SECTION_COUNT_WITH_GROUPS][4] = {
         {'S', 'T', 'R', 'S'},
         {'T', 'Y', 'P', 'E'},
         {'F', 'U', 'N', 'C'},
         {'G', 'R', 'P', 'H'},
         {'G', 'B', 'L', 'K'},
+        {'G', 'R', 'U', 'P'},
     };
-    const Vec<u8> *sections[LBP_SECTION_COUNT] = {&strs_sec, &type_sec, &func_sec, &grph_sec, &gblk_sec};
+    const Vec<u8> *sections[LBP_SECTION_COUNT_WITH_GROUPS] = {
+        &strs_sec, &type_sec, &func_sec, &grph_sec, &gblk_sec, &grup_sec,
+    };
 
     const usize dir_offset = sizeof(LbpHeader);
-    const usize dir_bytes = static_cast<usize>(LBP_SECTION_COUNT) * sizeof(LbpSection);
+    const usize dir_bytes = static_cast<usize>(sec_count) * sizeof(LbpSection);
     usize cursor = align8(dir_offset + dir_bytes);
 
-    LbpSection dir[LBP_SECTION_COUNT]{};
-    for (u32 i = 0u; i < LBP_SECTION_COUNT; ++i)
+    LbpSection dir[LBP_SECTION_COUNT_WITH_GROUPS]{};
+    for (u32 i = 0u; i < sec_count; ++i)
     {
       const Vec<u8> &sec = *sections[i];
       dir[i] = LbpSection{
@@ -640,7 +732,7 @@ namespace lb
     }
 
     out.assign(cursor, 0u);
-    for (u32 i = 0u; i < LBP_SECTION_COUNT; ++i)
+    for (u32 i = 0u; i < sec_count; ++i)
     {
       const Vec<u8> &sec = *sections[i];
       if (!sec.empty())
@@ -653,7 +745,7 @@ namespace lb
         .magic = {'L', 'B', 'P', '1'},
         .version_major = LBP_VERSION_MAJOR,
         .version_minor = LBP_VERSION_MINOR,
-        .section_count = LBP_SECTION_COUNT,
+        .section_count = sec_count,
         .flags = 0u,
         .file_size = static_cast<u64>(out.size()),
         .directory_hash = dir_hash,
@@ -679,11 +771,13 @@ namespace lb
       return au::fail(LoadError::SizeMismatch);
 
     // 2. Directory checks
-    if (hdr.section_count != LBP_SECTION_COUNT)
+    if (hdr.section_count != LBP_SECTION_COUNT && hdr.section_count != LBP_SECTION_COUNT_WITH_GROUPS)
       return au::fail(LoadError::BadDirectory);
 
+    const u32 sec_count = hdr.section_count;
+    const bool has_grup = (sec_count == LBP_SECTION_COUNT_WITH_GROUPS);
     const usize dir_offset = sizeof(LbpHeader);
-    const u64 dir_bytes_u64 = static_cast<u64>(LBP_SECTION_COUNT) * sizeof(LbpSection);
+    const u64 dir_bytes_u64 = static_cast<u64>(sec_count) * sizeof(LbpSection);
     if (dir_bytes_u64 > bytes.size() - dir_offset)
       return au::fail(LoadError::BadDirectory);
 
@@ -691,17 +785,18 @@ namespace lb
     if (lbp_hash(Span<const u8>(bytes.data() + dir_offset, dir_bytes)) != hdr.directory_hash)
       return au::fail(LoadError::BadDirectory);
 
-    LbpSection dir[LBP_SECTION_COUNT]{};
+    LbpSection dir[LBP_SECTION_COUNT_WITH_GROUPS]{};
     AU_UNSAFE std::memcpy(dir, bytes.data() + dir_offset, dir_bytes);
 
-    const char expected_fourccs[LBP_SECTION_COUNT][4] = {
+    const char expected_fourccs[LBP_SECTION_COUNT_WITH_GROUPS][4] = {
         {'S', 'T', 'R', 'S'},
         {'T', 'Y', 'P', 'E'},
         {'F', 'U', 'N', 'C'},
         {'G', 'R', 'P', 'H'},
         {'G', 'B', 'L', 'K'},
+        {'G', 'R', 'U', 'P'},
     };
-    for (u32 i = 0u; i < LBP_SECTION_COUNT; ++i)
+    for (u32 i = 0u; i < sec_count; ++i)
     {
       if (!fourcc_eq(dir[i].fourcc, expected_fourccs[i]))
         return au::fail(LoadError::BadDirectory);
@@ -710,8 +805,8 @@ namespace lb
     }
 
     // 3. Section hashes
-    Span<const u8> sec_spans[LBP_SECTION_COUNT];
-    for (u32 i = 0u; i < LBP_SECTION_COUNT; ++i)
+    Span<const u8> sec_spans[LBP_SECTION_COUNT_WITH_GROUPS];
+    for (u32 i = 0u; i < sec_count; ++i)
     {
       sec_spans[i] = Span<const u8>(bytes.data() + static_cast<usize>(dir[i].offset), static_cast<usize>(dir[i].size));
       if (lbp_hash(sec_spans[i]) != dir[i].hash)
@@ -1161,7 +1256,65 @@ namespace lb
       }
     }
 
-    // 8. Build the Project (validation passed completely).
+    // 8. GRUP validation (checked last)
+    Span<const u8> grup_span;
+    if (has_grup)
+    {
+      grup_span = sec_spans[5];
+      if (grup_span.size() < 4u)
+        return au::fail(LoadError::BadGroups);
+      const u32 grup_graph_count = read_u32_le(grup_span.data());
+      if (grup_graph_count != graph_count)
+        return au::fail(LoadError::BadGroups);
+
+      usize gpos = 4u;
+      for (u32 gid = 0u; gid < graph_count; ++gid)
+      {
+        if (4u > grup_span.size() - gpos)
+          return au::fail(LoadError::BadGroups);
+        const usize entry_start = gpos;
+        const u32 group_count = read_u32_le(grup_span.data() + gpos);
+        gpos += 4u;
+        if (static_cast<u64>(group_count) * 12ull > grup_span.size() - gpos)
+          return au::fail(LoadError::BadGroups);
+
+        const u32 nc = parsed_graphs[gid].node_count;
+        Vec<u8> node_seen(nc, 0u);
+        for (u32 gi = 0u; gi < group_count; ++gi)
+        {
+          if (12u > grup_span.size() - gpos)
+            return au::fail(LoadError::BadGroups);
+          const u32 title_idx = read_u32_le(grup_span.data() + gpos);
+          const u32 collapsed = read_u32_le(grup_span.data() + gpos + 4u);
+          const u32 member_count = read_u32_le(grup_span.data() + gpos + 8u);
+          gpos += 12u;
+
+          if (title_idx >= str_count)
+            return au::fail(LoadError::BadGroups);
+          if (collapsed != 0u && collapsed != 1u)
+            return au::fail(LoadError::BadGroups);
+          if (member_count == 0u)
+            return au::fail(LoadError::BadGroups);
+          if (static_cast<u64>(member_count) * 4ull > grup_span.size() - gpos)
+            return au::fail(LoadError::BadGroups);
+
+          for (u32 mi = 0u; mi < member_count; ++mi)
+          {
+            const u32 member_id = read_u32_le(grup_span.data() + gpos);
+            gpos += 4u;
+            if (member_id >= nc || node_seen[member_id] != 0u)
+              return au::fail(LoadError::BadGroups);
+            node_seen[member_id] = 1u;
+          }
+        }
+        parsed_graphs[gid].grup_start = entry_start;
+        parsed_graphs[gid].grup_end = gpos;
+      }
+      if (gpos != grup_span.size())
+        return au::fail(LoadError::BadGroups);
+    }
+
+    // 9. Build the Project (validation passed completely).
     auto proj = au::memory::make_box<Project>();
     proj->m_types = TypeRegistry{};
     for (u32 i = 2u; i < type_count; ++i)
@@ -1179,19 +1332,23 @@ namespace lb
     {
       const ParsedGraphMeta &gm = parsed_graphs[gid];
       const bool decode_now = (!lazy || gid == MAIN_GRAPH);
+      const Span<const u8> grup_entry =
+          has_grup ? Span<const u8>(grup_span.data() + gm.grup_start, gm.grup_end - gm.grup_start) : Span<const u8>{};
 
       if (decode_now)
       {
         auto g = au::memory::make_box<Graph>(proj->m_types);
         const Span<const u8> blk(gblk_span.data() + static_cast<usize>(gm.block_offset),
                                  static_cast<usize>(gm.block_size));
-        decode_block_into_graph(*g, proj->m_library, proj_strings, gm.node_count, gm.pin_count, gm.edge_count, blk);
+        decode_block_into_graph(*g, proj->m_library, proj_strings, gm.node_count, gm.pin_count, gm.edge_count, blk,
+                                grup_entry);
         proj->m_graphs.push_back(GraphEntry{
             .name = gm.name,
             .kind = gm.kind,
             .symbol = gm.symbol,
             .graph = std::move(g),
             .pending = {},
+            .pending_groups = {},
             .loaded = true,
         });
       }
@@ -1208,12 +1365,18 @@ namespace lb
         if (gm.block_size > 0u)
           append_bytes(pending, gblk_span.data() + static_cast<usize>(gm.block_offset),
                        static_cast<usize>(gm.block_size));
+
+        Vec<u8> pending_groups;
+        if (!grup_entry.empty())
+          append_bytes(pending_groups, grup_entry.data(), grup_entry.size());
+
         proj->m_graphs.push_back(GraphEntry{
             .name = gm.name,
             .kind = gm.kind,
             .symbol = gm.symbol,
             .graph = {},
             .pending = std::move(pending),
+            .pending_groups = std::move(pending_groups),
             .loaded = false,
         });
       }
@@ -1255,12 +1418,14 @@ namespace lb
     PendingHeader ph{};
     AU_UNSAFE std::memcpy(&ph, ge.pending.data(), sizeof(ph));
     const Span<const u8> blk(ge.pending.data() + sizeof(ph), ge.pending.size() - sizeof(ph));
+    const Span<const u8> grup_entry(ge.pending_groups.data(), ge.pending_groups.size());
     const Span<const String> strings(m_load_strings.data(), m_load_strings.size());
 
     auto g = au::memory::make_box<Graph>(m_types);
-    decode_block_into_graph(*g, m_library, strings, ph.node_count, ph.pin_count, ph.edge_count, blk);
+    decode_block_into_graph(*g, m_library, strings, ph.node_count, ph.pin_count, ph.edge_count, blk, grup_entry);
     ge.graph = std::move(g);
     ge.pending = Vec<u8>{};
+    ge.pending_groups = Vec<u8>{};
     ge.loaded = true;
   }
 
@@ -1334,7 +1499,8 @@ namespace lb
       }
       for (const CallSite &site : fn.call_sites)
       {
-        if (m_graphs[site.graph].graph->is_node_live(site.node))
+        const Graph &cg = *m_graphs[site.graph].graph;
+        if (!cg.is_proxy_node(site.node) && cg.node_state(site.node) != RecordState::Removed)
         {
           out.append("    call ");
           append_u32_dec(out, site.graph);
@@ -1444,6 +1610,35 @@ namespace lb
         append_u32_dec(out, rm.pin_remap[g.edge_source(old_eid)]);
         out.push_back(' ');
         append_u32_dec(out, rm.pin_remap[g.edge_target(old_eid)]);
+        out.push_back('\n');
+      }
+
+      u32 new_group_id = 0u;
+      const u32 grpc = g.group_count();
+      Vec<u32> members;
+      for (u32 grp = 0u; grp < grpc; ++grp)
+      {
+        if (g.is_group_dissolved(grp))
+          continue;
+        members.clear();
+        for (NodeId m : g.group_members(grp))
+        {
+          if (m < rm.node_remap.size() && rm.node_remap[m] != INVALID_INDEX)
+            members.push_back(rm.node_remap[m]);
+        }
+        if (members.empty())
+          continue;
+
+        out.append("    group ");
+        append_u32_dec(out, new_group_id++);
+        out.push_back(' ');
+        append_escaped_string(out, g.group_title(grp));
+        out.append(g.is_group_collapsed(grp) ? " collapsed" : " expanded");
+        for (u32 m_dense : members)
+        {
+          out.push_back(' ');
+          append_u32_dec(out, m_dense);
+        }
         out.push_back('\n');
       }
     }

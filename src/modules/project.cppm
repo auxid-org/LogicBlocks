@@ -69,7 +69,8 @@ export namespace lb
     BadMagic,           // not "LBP1"
     UnsupportedVersion, // version_major != LBP_VERSION_MAJOR
     SizeMismatch,       // header file_size != buffer size
-    BadDirectory,       // section_count, directory bounds or hash, a fourcc, the order, or a section out of bounds
+    BadDirectory,       // section_count, directory bounds or hash, a fourcc, the order (a 6th
+                        // section must be GRUP), or a section out of bounds
     BadHash,            // a section's or a graph block's hash does not match
     BadStrings,         // STRS: count 0, counts exceed the section, ends decrease, the last end is not the data
                         // size, or string 0 is not ""
@@ -82,6 +83,9 @@ export namespace lb
                         // entry / return / call site that is not that function's Entry / Return / Call
                         // node, or such a node whose pins do not match the signature exactly
                         // (as add_function / add_call would build them)
+    BadGroups,          // GRUP: bad counts, a graph count other than the GRPH count, a bad title string,
+                        // a member id out of range or listed twice, a node in two groups, an empty group,
+                        // or a collapsed value other than 0 / 1 (checked last)
   };
 
   // Why import_lbg() rejected a .lbg file (the single-graph LBG1 format of earlier LogicBlocks builds).
@@ -177,8 +181,9 @@ public:
     // Errors: InvalidGraph, then InvalidSymbol.
     auto add_call(GraphId graph, SymbolId fn, f32 x, f32 y) -> au::ResultT<NodeId, ProjectError>;
 
-    // Live call nodes of `fn`, in the order they were added (replacement nodes take the place of
-    // the node they replaced). Empty for an invalid symbol.
+    // Call nodes of `fn` that are Live or Collapsed (inside a collapsed group), in the order they
+    // were added (replacement nodes take the place of the node they replaced). Empty for an
+    // invalid symbol.
     [[nodiscard]] auto find_usages(SymbolId fn) const -> Vec<CallSite>;
 
     // Renames the function, its graph, its Entry node and all its call nodes (removed ones too, so
@@ -196,8 +201,10 @@ public:
     // pin for an exec pin, else the pin with the same direction and name (an end on any other node
     // stays). The edge is kept if both ends map and Graph::connect accepts them, else dropped; each
     // original edge counts once in edges_kept or edges_dropped.
-    // Removed call nodes are left as they are. Graph histories that refer to replaced nodes are the
-    // caller's to clear (see SignatureChange::graphs).
+    // Removed call nodes are left as they are. Call nodes inside collapsed groups count as live:
+    // each collapsed group holding an affected node is expanded first, the replacement takes the
+    // old node's place in the group (Graph::replace_group_member), and the group is collapsed again.
+    // Graph histories that refer to replaced nodes are the caller's to clear (see SignatureChange::graphs).
     auto set_signature(SymbolId fn, const Signature &signature) -> au::ResultT<SignatureChange, ProjectError>;
 
     // --- Persistence ---
@@ -209,6 +216,8 @@ public:
     // checks), so a graph decoded later cannot fail. With `lazy`, graphs other than MAIN_GRAPH keep
     // their encoded block and are decoded on first use (see graph()); otherwise all are decoded
     // now. Each decoded graph's scene is finalized. Undo histories, views and selection start empty.
+    // A graph's saved groups (GRUP) are added, and the collapsed ones collapsed, when that graph
+    // is decoded, before its scene is finalized.
     static auto load(Span<const u8> bytes, bool lazy = true) -> au::ResultT<au::memory::Box<Project>, LoadError>;
 
     // False while a lazily loaded graph is still encoded (and for an invalid id).
@@ -245,7 +254,12 @@ public:
     //         value <boolean|integer|float|string> "<text>" [error]   only if it has a value type
     //         pin <id> <in|out> "<name>" <type id>   one per pin, in node pin order
     //       edge <id> <source pin> <target pin>
-    // where each graph lists all its nodes first (pins under their node), then its edges.
+    //       group <id> "<title>" <collapsed|expanded> <member node> ...
+    // where each graph lists all its nodes first (pins under their node), then its edges, then its
+    // groups. Nodes and edges in state Live or Collapsed are listed (a collapsed group's members as
+    // if expanded); proxy nodes and edges, Removed records and dissolved groups are not. Group ids
+    // are dense over the listed groups; members list the dense ids of their non-Removed members,
+    // and a group left with none is not listed.
     [[nodiscard]] auto to_text() -> String;
 
     ~Project() = default;
@@ -262,6 +276,7 @@ private:
       SymbolId symbol = INVALID_SYMBOL;
       au::memory::Box<Graph> graph; // boxed so Graph pointers stay valid as m_graphs grows
       Vec<u8> pending;              // a lazily loaded graph's GBLK block, empty once decoded
+      Vec<u8> pending_groups;       // its GRUP entry (u32 group_count onward), empty if none or decoded
       bool loaded = true;
     };
 

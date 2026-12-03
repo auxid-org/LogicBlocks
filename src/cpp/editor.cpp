@@ -58,9 +58,19 @@ namespace lb
     const PinId pin = sc.pick_marker(wx, wy, PIN_PICK_RADIUS_PX / m_zoom);
     if (pin != INVALID_INDEX)
     {
+      const NodeId owner = m_graph->pin_node(pin);
+      if (m_graph->is_proxy_node(owner))
+      {
+        return Pick{
+            .target = PointerTarget::Node,
+            .node = owner,
+            .pin = INVALID_INDEX,
+            .edge = INVALID_INDEX,
+        };
+      }
       return Pick{
           .target = PointerTarget::Pin,
-          .node = m_graph->pin_node(pin),
+          .node = owner,
           .pin = pin,
           .edge = INVALID_INDEX,
       };
@@ -108,6 +118,8 @@ namespace lb
     {
     case PointerTarget::Pin:
     {
+      if (m_graph->is_proxy_node(hit.node))
+        return PointerTarget::Empty;
       const Marker2D &m = sc.markers[hit.pin];
       m_wire = WirePreview{};
       m_wire.active = true;
@@ -373,7 +385,7 @@ namespace lb
     edit.kind = EditKind::RemoveNodes;
     for (NodeId n : selected)
     {
-      if (m_graph->remove_node(n, &edit.edges))
+      if (!m_graph->is_proxy_node(n) && m_graph->remove_node(n, &edit.edges))
         edit.nodes.push_back(n);
     }
     if (edit.nodes.empty())
@@ -419,6 +431,98 @@ namespace lb
     if (!m_history->redo(*m_graph))
       return false;
     clear_dead_state(*m_graph, m_selected_edge, m_hovered_node, m_hovered_pin);
+    return true;
+  }
+
+  // --- Groups ---
+  auto Editor::group_selection(StringView title) -> GroupId
+  {
+    cancel();
+    auto &sc = m_graph->scene();
+    Vec<NodeId> members;
+    members.reserve(sc.selection.size());
+    for (NodeId n : sc.selection)
+    {
+      if (m_graph->is_node_live(n) && !m_graph->is_proxy_node(n))
+        members.push_back(n);
+    }
+
+    auto res = m_graph->add_group(Span<const NodeId>(members.data(), members.size()), title);
+    if (res.is_err())
+      return INVALID_GROUP;
+
+    const GroupId g = res.unwrap();
+    if (!m_graph->collapse(g))
+    {
+      (void)m_graph->ungroup(g);
+      return INVALID_GROUP;
+    }
+
+    const NodeId proxy = m_graph->group_proxy(g);
+    m_selected_edge = INVALID_INDEX;
+    sc.select_only(proxy);
+    clear_dead_state(*m_graph, m_selected_edge, m_hovered_node, m_hovered_pin);
+
+    Edit edit;
+    edit.kind = EditKind::Group;
+    edit.group = g;
+    m_history->push(std::move(edit));
+    return g;
+  }
+
+  auto Editor::toggle_group(NodeId node) -> bool
+  {
+    cancel();
+    if (!m_graph->is_node_live(node))
+      return false;
+
+    const GroupId g = m_graph->node_group(node);
+    if (g == INVALID_GROUP || m_graph->is_group_dissolved(g))
+      return false;
+
+    Edit edit;
+    edit.group = g;
+    if (m_graph->is_proxy_node(node))
+    {
+      if (!m_graph->expand(g))
+        return false;
+      edit.kind = EditKind::Expand;
+    }
+    else
+    {
+      if (m_graph->is_group_collapsed(g))
+        return false;
+      if (!m_graph->collapse(g))
+        return false;
+      edit.kind = EditKind::Collapse;
+    }
+
+    clear_dead_state(*m_graph, m_selected_edge, m_hovered_node, m_hovered_pin);
+    m_history->push(std::move(edit));
+    return true;
+  }
+
+  auto Editor::ungroup(NodeId node) -> bool
+  {
+    cancel();
+    if (node >= m_graph->node_count())
+      return false;
+
+    const GroupId g = m_graph->node_group(node);
+    if (g == INVALID_GROUP || m_graph->is_group_dissolved(g))
+      return false;
+
+    const bool was_collapsed = m_graph->is_group_collapsed(g);
+    if (!m_graph->ungroup(g))
+      return false;
+
+    clear_dead_state(*m_graph, m_selected_edge, m_hovered_node, m_hovered_pin);
+
+    Edit edit;
+    edit.kind = EditKind::Ungroup;
+    edit.group = g;
+    edit.was_collapsed = was_collapsed;
+    m_history->push(std::move(edit));
     return true;
   }
 } // namespace lb
