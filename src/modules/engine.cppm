@@ -60,9 +60,14 @@ public:
     auto wheel(f32 sx, f32 sy, f32 factor) -> void;
 
     // Double-clicking a value node returns its NodeId; a Call node enters its function;
-    // Entry/Return populates usages; empty space adds the next built-in template and returns INVALID_INDEX.
+    // Entry/Return populates usages; a group's proxy node expands the group; empty space adds the
+    // next built-in template and returns INVALID_INDEX.
     auto double_click(f32 sx, f32 sy) -> NodeId;
     auto delete_selected() -> void;
+    // Editor::group_selection on the active graph ("Group" when `title` is empty).
+    auto group_selected(StringView title) -> bool;
+    // Editor::ungroup on the primary selected node.
+    auto ungroup_selected() -> bool;
     auto undo() -> bool;
     auto redo() -> bool;
     auto cancel() -> void;

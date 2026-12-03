@@ -185,6 +185,16 @@ namespace lb
     (void)m_editor->delete_selection();
   }
 
+  auto Engine::group_selected(StringView) -> bool
+  {
+    return false;
+  }
+
+  auto Engine::ungroup_selected() -> bool
+  {
+    return false;
+  }
+
   auto Engine::undo() -> bool
   {
     return m_editor->undo();

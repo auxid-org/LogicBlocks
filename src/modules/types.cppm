@@ -69,6 +69,8 @@ export namespace lb
   inline constexpr TemplateId INVALID_TEMPLATE = iavis::INVALID_INDEX;
 
   // Project-level ids: a graph's index in its project, and a function symbol's index.
+  using GroupId = u32; // a group's index in its graph
+  inline constexpr GroupId INVALID_GROUP = 0xFFFFFFFFu;
   using GraphId = u32;
   using SymbolId = u32;
   inline constexpr GraphId INVALID_GRAPH = 0xFFFFFFFFu;
@@ -80,6 +82,7 @@ export namespace lb
     Call,    // calls a function symbol
     Entry,   // a function graph's entry: the function's parameters as outputs
     Return,  // a function graph's return: the function's results as inputs
+    Group,   // the proxy card of a collapsed group (never saved)
   };
 
   // Node layout (world units). A node is NODE_WIDTH wide; its height is computed by compute_node_height.

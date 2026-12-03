@@ -501,4 +501,34 @@ namespace lb
       return INVALID_INDEX;
     return m_scene.bezier_dst_marker[edge];
   }
+
+  // --- Groups (stubs: implemented in milestone 7) ---
+  auto Graph::add_group(Span<const NodeId>, StringView) -> au::ResultT<GroupId, GroupError>
+  {
+    return au::fail(GroupError::Empty);
+  }
+  auto Graph::collapse(GroupId) -> bool { return false; }
+  auto Graph::expand(GroupId) -> bool { return false; }
+  auto Graph::ungroup(GroupId) -> bool { return false; }
+  auto Graph::regroup(GroupId) -> bool { return false; }
+  auto Graph::set_group_title(GroupId, StringView) -> bool { return false; }
+  auto Graph::replace_group_member(NodeId, NodeId) -> bool { return false; }
+  auto Graph::group_count() const noexcept -> u32 { return 0; }
+  auto Graph::group_title(GroupId) const noexcept -> StringView { return {}; }
+  auto Graph::group_members(GroupId) const noexcept -> Span<const NodeId> { return {}; }
+  auto Graph::is_group_collapsed(GroupId) const noexcept -> bool { return false; }
+  auto Graph::is_group_dissolved(GroupId) const noexcept -> bool { return true; }
+  auto Graph::group_proxy(GroupId) const noexcept -> NodeId { return INVALID_INDEX; }
+  auto Graph::node_group(NodeId) const noexcept -> GroupId { return INVALID_GROUP; }
+  auto Graph::node_state(NodeId node) const noexcept -> RecordState
+  {
+    return is_node_live(node) ? RecordState::Live : RecordState::Removed;
+  }
+  auto Graph::edge_state(EdgeId edge) const noexcept -> RecordState
+  {
+    return is_edge_live(edge) ? RecordState::Live : RecordState::Removed;
+  }
+  auto Graph::is_proxy_node(NodeId) const noexcept -> bool { return false; }
+  auto Graph::is_proxy_edge(EdgeId) const noexcept -> bool { return false; }
+  auto Graph::proxy_pin_source(PinId pin) const noexcept -> PinId { return pin; }
 } // namespace lb

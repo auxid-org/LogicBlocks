@@ -421,4 +421,9 @@ namespace lb
     clear_dead_state(*m_graph, m_selected_edge, m_hovered_node, m_hovered_pin);
     return true;
   }
+
+  // --- Groups (stubs: implemented in milestone 7) ---
+  auto Editor::group_selection(StringView) -> GroupId { return INVALID_GROUP; }
+  auto Editor::toggle_group(NodeId) -> bool { return false; }
+  auto Editor::ungroup(NodeId) -> bool { return false; }
 } // namespace lb
