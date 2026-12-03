@@ -8,3 +8,11 @@
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
 module logicblocks.project;
+
+namespace lb
+{
+  auto Project::import_lbg(Span<const u8>, StringView) -> au::ResultT<LbgImport, LbgError>
+  {
+    return au::fail(LbgError::TooSmall);
+  }
+} // namespace lb

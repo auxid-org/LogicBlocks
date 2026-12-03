@@ -8,3 +8,32 @@
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
 module logicblocks.project;
+
+import logicblocks.lbp_format;
+
+namespace lb
+{
+  auto Project::save(Vec<u8> &out) -> void
+  {
+    out.clear();
+  }
+
+  auto Project::load(Span<const u8>, bool) -> au::ResultT<au::memory::Box<Project>, LoadError>
+  {
+    return au::fail(LoadError::TooSmall);
+  }
+
+  auto Project::is_graph_loaded(GraphId id) const noexcept -> bool
+  {
+    return id < m_graphs.size();
+  }
+
+  auto Project::to_text() -> String
+  {
+    return String();
+  }
+
+  auto Project::ensure_loaded(GraphId) -> void
+  {
+  }
+} // namespace lb
