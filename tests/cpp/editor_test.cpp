@@ -528,9 +528,11 @@ namespace
           !check(f.graph.is_edge_live(edit->edges[0]), "new edge is live"))
         return false;
 
+      // undo() pops the edit, so keep the id rather than the pointer.
+      const EdgeId e_new = edit->edges[0];
       return check(f.editor.undo(), "undo restores replaced edge") &&
              check(f.graph.is_edge_live(e_old), "e_old live again") &&
-             check_not(f.graph.is_edge_live(edit->edges[0]), "new edge removed");
+             check_not(f.graph.is_edge_live(e_new), "new edge removed");
     }
 
     auto cancel_wire_drops_without_recording() -> bool
