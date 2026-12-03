@@ -39,6 +39,8 @@ export namespace lb
     f32 x = 0.0f;     // top-left corner, world units
     f32 y = 0.0f;
     TemplateId template_id = INVALID_TEMPLATE; // recorded for the node; add_node does not look it up
+    NodeKind kind = NodeKind::Builtin;          // recorded as given
+    SymbolId symbol = INVALID_SYMBOL;           // the function a Call / Entry / Return node belongs to
   };
 
   // One editable node graph: nodes with typed pins, joined by edges that run from an output pin to
@@ -90,6 +92,8 @@ public:
     // Stores the text and sets or clears CARD_FLAG_ERROR. Returns whether the text is valid.
     // False (and nothing stored) for a node with ValueType::None or an invalid id.
     auto set_value(NodeId node, StringView text) -> bool;
+    // Changes the title, also of a removed node. True for any valid id, even if the title is unchanged.
+    auto set_node_title(NodeId node, StringView title) -> bool;
 
     // --- Counts ---
     [[nodiscard]] auto node_count() const noexcept -> u32;
@@ -104,6 +108,8 @@ public:
     [[nodiscard]] auto is_node_live(NodeId node) const noexcept -> bool;
     [[nodiscard]] auto node_title(NodeId node) const noexcept -> StringView;
     [[nodiscard]] auto node_template(NodeId node) const noexcept -> TemplateId;
+    [[nodiscard]] auto node_kind(NodeId node) const noexcept -> NodeKind;     // Builtin if invalid
+    [[nodiscard]] auto node_symbol(NodeId node) const noexcept -> SymbolId;   // INVALID_SYMBOL if invalid
     [[nodiscard]] auto node_value_type(NodeId node) const noexcept -> ValueType;
     [[nodiscard]] auto node_value(NodeId node) const noexcept -> StringView;
     [[nodiscard]] auto node_has_error(NodeId node) const noexcept -> bool;
@@ -152,6 +158,8 @@ private:
     // Per node
     Vec<String> m_node_title;
     Vec<TemplateId> m_node_template;
+    Vec<NodeKind> m_node_kind;
+    Vec<SymbolId> m_node_symbol;
     Vec<ValueType> m_node_value_type;
     Vec<String> m_node_value;
 

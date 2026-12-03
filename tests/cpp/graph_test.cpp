@@ -56,6 +56,8 @@ namespace
       add_test("pin_edges_order_and_removed", [this] { return pin_edges_order_and_removed(); });
       add_test("can_connect_replacing_occupied", [this] { return can_connect_replacing_occupied(); });
       add_test("can_connect_replacing_errors", [this] { return can_connect_replacing_errors(); });
+      add_test("node_kind_and_symbol", [this] { return node_kind_and_symbol(); });
+      add_test("set_node_title", [this] { return set_node_title(); });
     }
 
     auto instantiate_for_loop() -> bool
@@ -809,6 +811,56 @@ namespace
              check_not(f.graph.can_connect_replacing(int0_out, int1_out), "false for SameDirection") &&
              check_not(f.graph.can_connect_replacing(bool_out, for_in_int), "false for IncompatibleTypes") &&
              check_not(f.graph.can_connect_replacing(int0_out, for_in_int), "false for DuplicateEdge");
+    }
+
+    auto node_kind_and_symbol() -> bool
+    {
+      GraphFixture f;
+      auto r_inst = f.graph.instantiate(f.library, f.library.find("Integer Value"), 0.0f, 0.0f);
+      if (!check(r_inst.is_ok(), "instantiate succeeds"))
+        return false;
+      const NodeId n_inst = r_inst.unwrap();
+
+      NodeDesc desc;
+      desc.title = "MyFn";
+      desc.kind = NodeKind::Call;
+      desc.symbol = 7u;
+      auto r_call = f.graph.add_node(desc);
+      if (!check(r_call.is_ok(), "add_node with Call and symbol succeeds"))
+        return false;
+      const NodeId n_call = r_call.unwrap();
+
+      return check(f.graph.node_kind(n_inst) == NodeKind::Builtin, "instantiate defaults to Builtin") &&
+             check_eq(f.graph.node_symbol(n_inst), INVALID_SYMBOL, "instantiate defaults to INVALID_SYMBOL") &&
+             check(f.graph.node_kind(n_call) == NodeKind::Call, "add_node stores NodeKind::Call") &&
+             check_eq(f.graph.node_symbol(n_call), 7u, "add_node stores symbol 7") &&
+             check(f.graph.node_kind(INVALID_INDEX) == NodeKind::Builtin, "invalid id kind is Builtin") &&
+             check(f.graph.node_kind(999u) == NodeKind::Builtin, "out-of-range id kind is Builtin") &&
+             check_eq(f.graph.node_symbol(INVALID_INDEX), INVALID_SYMBOL, "invalid id symbol is INVALID_SYMBOL") &&
+             check_eq(f.graph.node_symbol(999u), INVALID_SYMBOL, "out-of-range id symbol is INVALID_SYMBOL");
+    }
+
+    auto set_node_title() -> bool
+    {
+      GraphFixture f;
+      auto r_node = f.graph.instantiate(f.library, f.library.find("If-Else"), 0.0f, 0.0f);
+      if (!check(r_node.is_ok(), "instantiate succeeds"))
+        return false;
+      const NodeId n = r_node.unwrap();
+
+      if (!check(f.graph.set_node_title(n, "Branch"), "set_node_title succeeds on live node") ||
+          !check_eq(f.graph.node_title(n), "Branch", "node_title updated"))
+        return false;
+
+      if (!check(f.graph.remove_node(n), "remove_node succeeds") ||
+          !check(f.graph.set_node_title(n, "HiddenBranch"), "set_node_title succeeds on removed node") ||
+          !check_eq(f.graph.node_title(n), "HiddenBranch", "removed node title updated") ||
+          !check(f.graph.restore_node(n), "restore_node succeeds") ||
+          !check_eq(f.graph.node_title(n), "HiddenBranch", "restored node keeps new title"))
+        return false;
+
+      return check_not(f.graph.set_node_title(INVALID_INDEX, "Nope"), "false for INVALID_INDEX") &&
+             check_not(f.graph.set_node_title(999u, "Nope"), "false for out-of-range id");
     }
   };
 
