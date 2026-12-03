@@ -204,9 +204,8 @@ namespace lb
 
   auto Graph::can_connect_replacing(PinId a, PinId b) const -> bool
   {
-    (void)a;
-    (void)b;
-    return false;
+    const auto res = validate_connect(m_scene, *m_types, m_pin_type, m_pin_dir, a, b);
+    return res.is_ok() || res.unwrap_err() == GraphError::PinOccupied;
   }
 
   auto Graph::move_node(NodeId node, f32 x, f32 y) -> bool
@@ -449,8 +448,15 @@ namespace lb
 
   auto Graph::pin_edges(PinId pin, Vec<EdgeId> &out) const -> void
   {
-    (void)pin;
-    (void)out;
+    if (pin >= pin_count())
+      return;
+    const NodeId node = pin_node(pin);
+    if (!is_node_live(node))
+      return;
+    m_scene.for_each_connector(node, [&](u32 edge) {
+      if (m_scene.bezier_src_marker[edge] == pin || m_scene.bezier_dst_marker[edge] == pin)
+        out.push_back(edge);
+    });
   }
 
   auto Graph::is_edge_live(EdgeId edge) const noexcept -> bool

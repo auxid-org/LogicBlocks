@@ -24,6 +24,17 @@ namespace lb
     {
       return r | (g << 8u) | (b << 16u) | (a << 24u);
     }
+
+    [[nodiscard]] auto fnv1a32(StringView s) noexcept -> u32
+    {
+      u32 hash = 2166136261u;
+      for (const char c : s)
+      {
+        hash ^= static_cast<u8>(c);
+        hash *= 16777619u;
+      }
+      return hash;
+    }
   } // namespace
 
   auto Engine::create(const Canvas2DInitInfo &info, f32 css_width, f32 css_height, f32 dpr)
@@ -55,59 +66,50 @@ namespace lb
 
   auto Engine::pointer_down(f32 sx, f32 sy, bool shift) -> void
   {
-    auto &s = m_graph.scene();
     m_last_x = sx;
     m_last_y = sy;
-    const NodeId hit = node_at(sx, sy);
-    if (hit == INVALID_INDEX)
+    // Nodes are drawn as clusters at LOD 2, so there is nothing to pick: every press pans.
+    if (m_camera.compute_lod() == LodLevel::Lod2_Cluster)
     {
-      if (!shift)
-        s.clear_selection();
       m_panning = true;
       return;
     }
-    m_last_clicked = hit;
-    if (shift)
+    m_editor.set_zoom(m_camera.zoom);
+    const f32 wx = m_camera.screen_to_world_x(sx);
+    const f32 wy = m_camera.screen_to_world_y(sy);
+    const Pick hit = m_editor.pick(wx, wy);
+    const PointerTarget target = m_editor.pointer_down(wx, wy, shift);
+    if (target == PointerTarget::Empty)
     {
-      s.toggle_selected(hit);
+      m_panning = true;
       return;
     }
-    if (!s.is_selected(hit))
-      s.select_only(hit);
-    s.primary = hit;
-    m_dragging = true;
+    if (target == PointerTarget::Node || target == PointerTarget::Pin)
+      m_last_clicked = hit.node;
   }
 
   auto Engine::pointer_move(f32 sx, f32 sy) -> void
   {
-    auto &s = m_graph.scene();
     const f32 dx = sx - m_last_x;
     const f32 dy = sy - m_last_y;
     m_last_x = sx;
     m_last_y = sy;
-    if (m_dragging)
-    {
-      const f32 wdx = dx / m_camera.zoom;
-      const f32 wdy = dy / m_camera.zoom;
-      for (u32 node : s.selection)
-      {
-        const Aabb2D rect = m_graph.node_rect(node);
-        m_graph.move_node(node, rect.min_x + wdx, rect.min_y + wdy);
-      }
-      return;
-    }
     if (m_panning)
     {
       m_camera.pan_screen_delta(dx, dy);
       return;
     }
-    m_hovered = node_at(sx, sy);
+    if (m_camera.compute_lod() == LodLevel::Lod2_Cluster && !m_editor.is_dragging_nodes() && !m_editor.wire().active)
+      return;
+    m_editor.set_zoom(m_camera.zoom);
+    m_editor.pointer_move(m_camera.screen_to_world_x(sx), m_camera.screen_to_world_y(sy));
   }
 
-  auto Engine::pointer_up() -> void
+  auto Engine::pointer_up(f32 sx, f32 sy) -> void
   {
-    m_dragging = false;
     m_panning = false;
+    m_editor.set_zoom(m_camera.zoom);
+    m_editor.pointer_up(m_camera.screen_to_world_x(sx), m_camera.screen_to_world_y(sy));
   }
 
   auto Engine::wheel(f32 sx, f32 sy, f32 factor) -> void
@@ -115,10 +117,27 @@ namespace lb
     m_camera.zoom_at_screen(sx, sy, factor);
   }
 
-  auto Engine::add_node_at(f32 sx, f32 sy) -> void
+  auto Engine::double_click(f32 sx, f32 sy) -> NodeId
   {
-    if (node_at(sx, sy) != INVALID_INDEX)
-      return; // double-click on a node: nothing to add
+    m_editor.set_zoom(m_camera.zoom);
+    const f32 wx = m_camera.screen_to_world_x(sx);
+    const f32 wy = m_camera.screen_to_world_y(sy);
+    if (m_camera.compute_lod() == LodLevel::Lod2_Cluster)
+      return INVALID_INDEX;
+    const Pick hit = m_editor.pick(wx, wy);
+    if (hit.target == PointerTarget::Node || hit.target == PointerTarget::Pin)
+    {
+      if (m_graph.node_value_type(hit.node) != ValueType::None)
+        return hit.node;
+      return INVALID_INDEX;
+    }
+    if (hit.target == PointerTarget::Empty)
+      add_node_at(wx, wy);
+    return INVALID_INDEX;
+  }
+
+  auto Engine::add_node_at(f32 wx, f32 wy) -> void
+  {
     const u32 tmpl_count = m_library.count();
     if (tmpl_count == 0u)
       return;
@@ -126,36 +145,11 @@ namespace lb
     const TemplateId tid = m_next_template % tmpl_count;
     m_next_template = (tid + 1u) % tmpl_count;
 
-    const f32 wx = m_camera.screen_to_world_x(sx) - NODE_WIDTH * 0.5f;
-    const f32 wy = m_camera.screen_to_world_y(sy) - NODE_HEADER_HEIGHT * 0.5f;
-    auto r_node = m_graph.instantiate(m_library, tid, wx, wy);
-    if (r_node.is_err())
+    const f32 x = wx - NODE_WIDTH * 0.5f;
+    const f32 y = wy - NODE_HEADER_HEIGHT * 0.5f;
+    const NodeId node = m_editor.add_node(tid, x, y, m_last_clicked);
+    if (node == INVALID_INDEX)
       return;
-    const NodeId node = r_node.unwrap();
-
-    const NodeId from = m_last_clicked;
-    if (m_graph.is_node_live(from))
-    {
-      bool connected = false;
-      for (u32 out_row = 0u; !connected; ++out_row)
-      {
-        const PinId out_pin = m_graph.node_output(from, out_row);
-        if (out_pin == INVALID_INDEX)
-          break;
-        for (u32 in_row = 0u;; ++in_row)
-        {
-          const PinId in_pin = m_graph.node_input(node, in_row);
-          if (in_pin == INVALID_INDEX)
-            break;
-          if (m_graph.can_connect(out_pin, in_pin))
-          {
-            (void)m_graph.connect(out_pin, in_pin);
-            connected = true;
-            break;
-          }
-        }
-      }
-    }
 
     m_graph.scene().select_only(node);
     m_last_clicked = node; // double-click again to grow a chain
@@ -163,12 +157,33 @@ namespace lb
 
   auto Engine::delete_selected() -> void
   {
-    auto &s = m_graph.scene();
-    const Vec<u32> doomed = s.selection;
-    for (u32 node : doomed)
-      m_graph.remove_node(node);
-    s.clear_selection();
-    m_hovered = INVALID_INDEX;
+    (void)m_editor.delete_selection();
+  }
+
+  auto Engine::undo() -> bool
+  {
+    return m_editor.undo();
+  }
+
+  auto Engine::redo() -> bool
+  {
+    return m_editor.redo();
+  }
+
+  auto Engine::cancel() -> void
+  {
+    m_panning = false;
+    m_editor.cancel();
+  }
+
+  auto Engine::node_value(NodeId node) const noexcept -> StringView
+  {
+    return m_graph.node_value(node);
+  }
+
+  auto Engine::set_value(NodeId node, StringView text) -> bool
+  {
+    return m_editor.set_value(node, text);
   }
 
   auto Engine::stats() const -> EngineStats
@@ -189,20 +204,14 @@ namespace lb
     };
   }
 
-  auto Engine::node_at(f32 sx, f32 sy) -> NodeId
-  {
-    const auto &cam = m_camera;
-    if (cam.compute_lod() == LodLevel::Lod2_Cluster)
-      return INVALID_INDEX;
-    return m_graph.scene().pick_card(cam.screen_to_world_x(sx), cam.screen_to_world_y(sy));
-  }
-
   auto Engine::emit_labels(NodeId node) -> void
   {
     const Aabb2D rect = m_graph.node_rect(node);
     const bool has_error = m_graph.node_has_error(node);
-    // The label only depends on the node id and the error flag, so that is the cache key.
-    const u64 key = (static_cast<u64>(node) << 1u) | (has_error ? 1u : 0u);
+    const StringView value = m_graph.node_value(node);
+    const u64 error_bit = has_error ? 1ull : 0ull;
+    // The cache key encodes node id, value text hash, and error flag so edits invalidate cached glyphs.
+    const u64 key = (static_cast<u64>(node) << 32u) | (static_cast<u64>(fnv1a32(value) & 0x7FFFFFFFu) << 1u) | error_bit;
     m_trc.emit(node, key, rect.min_x, rect.min_y, MAX_GLYPHS, m_glyphs, [&](f32 ox, f32 oy, Vec<GlyphQuad> &out) {
       emit_text(m_graph.node_title(node), ox + 12.0f, oy + NODE_HEADER_HEIGHT * 0.5f, 13.0f, NODE_WIDTH - 24.0f,
                 rgba(255u, 255u, 255u), TextAlign::Left, node, MAX_GLYPHS, out);
@@ -225,7 +234,7 @@ namespace lb
       const ValueType vt = m_graph.node_value_type(node);
       if (vt != ValueType::None)
       {
-        StringView val = m_graph.node_value(node);
+        StringView val = value;
         if (vt == ValueType::String && val.empty())
           val = "\"\"";
         const u32 color = has_error ? rgba(255u, 120u, 120u) : rgba(255u, 255u, 255u);
@@ -246,8 +255,9 @@ namespace lb
       return true; // still initializing (init_async)
 
     auto &s = m_graph.scene();
+    const bool dragging = m_editor.is_dragging_nodes();
     // Fold added / hidden cards into a fresh BVH once edits settle (never mid-drag).
-    s.index.rebuild_if_due(s.card_items(), s.card_count(), m_dragging, time::monotonic_ns());
+    s.index.rebuild_if_due(s.card_items(), s.card_count(), dragging, time::monotonic_ns());
 
     const LodLevel lod = m_camera.compute_lod();
     const Aabb2D frustum = m_camera.visible_bounds(24.0f);
@@ -268,15 +278,28 @@ namespace lb
     const Canvas2DSceneData scene{
         .cards = s.cards, .markers = s.markers, .beziers = s.beziers, .primitives = {}, .generation = m_generation};
 
+    const WirePreview &wire = m_editor.wire();
     Canvas2DFrameParams params{};
     params.camera = m_camera;
     params.lod = lod;
     params.time_sec = static_cast<f32>(static_cast<f64>(time::monotonic_ns() - m_start_ns) * 1e-9);
     params.selected_card = s.primary;
-    params.hovered_card = m_hovered;
-    params.dragging_card = m_dragging ? s.primary : INVALID_INDEX;
+    params.hovered_card = m_editor.hovered_node();
+    params.dragging_card = dragging ? s.primary : INVALID_INDEX;
+    params.selected_bezier = m_editor.selected_edge();
+    params.hovered_marker = m_editor.hovered_pin();
+    params.snap_marker = wire.snapped ? wire.snap_pin : INVALID_INDEX;
     params.glyphs = m_glyphs;
     params.clusters = m_clusters;
+    params.overlay_wire = OverlayWire2D{
+        .active = wire.active,
+        .snapped = wire.snapped,
+        .x0 = wire.x0,
+        .y0 = wire.y0,
+        .x1 = wire.x1,
+        .y1 = wire.y1,
+        .rgba = wire.rgba,
+    };
     // Uploads only the records Scene2D queued in `dirty`, then clears it.
     m_canvas.render_frame(scene, s.dirty, params);
     return true;

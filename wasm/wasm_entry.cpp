@@ -11,6 +11,7 @@
 #include <auxid/macros.hpp>
 
 #include <cstdio>
+#include <cstring>
 
 #include <emscripten.h>
 #include <webgpu/webgpu.h>
@@ -64,10 +65,10 @@ extern "C"
       g_engine->pointer_move(sx, sy);
   }
 
-  EMSCRIPTEN_KEEPALIVE auto lb_pointer_up() -> void
+  EMSCRIPTEN_KEEPALIVE auto lb_pointer_up(f32 sx, f32 sy) -> void
   {
     if (g_engine)
-      g_engine->pointer_up();
+      g_engine->pointer_up(sx, sy);
   }
 
   EMSCRIPTEN_KEEPALIVE auto lb_wheel(f32 sx, f32 sy, f32 factor) -> void
@@ -76,16 +77,63 @@ extern "C"
       g_engine->wheel(sx, sy, factor);
   }
 
+  EMSCRIPTEN_KEEPALIVE auto lb_double_click(f32 sx, f32 sy) -> u32
+  {
+    return g_engine ? g_engine->double_click(sx, sy) : INVALID_INDEX;
+  }
+
   EMSCRIPTEN_KEEPALIVE auto lb_add_card(f32 sx, f32 sy) -> void
   {
     if (g_engine)
-      g_engine->add_node_at(sx, sy);
+      (void)g_engine->double_click(sx, sy);
   }
 
   EMSCRIPTEN_KEEPALIVE auto lb_delete_selected() -> void
   {
     if (g_engine)
       g_engine->delete_selected();
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_undo() -> void
+  {
+    if (g_engine)
+      (void)g_engine->undo();
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_redo() -> void
+  {
+    if (g_engine)
+      (void)g_engine->redo();
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_cancel() -> void
+  {
+    if (g_engine)
+      g_engine->cancel();
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_node_value(u32 node, u8 *out, u32 cap) -> u32
+  {
+    if (!g_engine)
+      return 0u;
+    const StringView val = g_engine->node_value(node);
+    const u32 len = static_cast<u32>(val.size());
+    if (out && cap > 0u)
+    {
+      const u32 copy_len = (len < cap - 1u) ? len : (cap - 1u);
+      if (copy_len > 0u)
+        std::memcpy(out, val.data(), copy_len);
+      out[copy_len] = 0u;
+    }
+    return len;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_set_value(u32 node, const char *text) -> u32
+  {
+    if (!g_engine || !text)
+      return 0u;
+    const StringView sv = text;
+    return g_engine->set_value(node, sv) ? 1u : 0u;
   }
 
   // [status, lod, zoom * 1000, visible cards, glyphs, clusters, selected, cards, pending, text cache hits]
