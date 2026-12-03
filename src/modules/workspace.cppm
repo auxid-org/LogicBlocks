@@ -71,7 +71,8 @@ public:
     // Stores the active graph's current view (the engine's camera).
     auto save_view(const GraphView &view) -> void;
 
-    // --- Navigation (false, changing nothing, for an invalid graph or node) ---
+    // --- Navigation (false, changing nothing, for an invalid graph, a removed or invalid node, or a
+    // viewport size <= 0) ---
     auto open(GraphId graph) -> bool;
     auto open_at(GraphId graph, NodeId node, f32 viewport_w, f32 viewport_h, bool push_crumb = false) -> bool;
     auto enter(NodeId call_node, f32 viewport_w, f32 viewport_h) -> bool;
@@ -82,8 +83,8 @@ public:
     [[nodiscard]] auto breadcrumb() const noexcept -> Span<const GraphId>;
     [[nodiscard]] auto version() const noexcept -> u32;
 
-    // Live call sites of the function a node belongs to: for an Entry, Return or Call node of the
-    // active graph, project().find_usages(its symbol); empty otherwise.
+    // Live call sites of the function a node belongs to: for a live Entry, Return or Call node of
+    // the active graph, project().find_usages(its symbol); empty otherwise (also for removed nodes).
     [[nodiscard]] auto usages_of(NodeId node) const -> Vec<CallSite>;
 
     // Changes a function's signature through Project::set_signature and clears the history of

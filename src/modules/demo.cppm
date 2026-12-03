@@ -69,8 +69,8 @@ export namespace lb
   auto build_demo_graph(Graph &graph, const NodeLibrary &library, const DemoLayout &layout)
       -> au::ResultT<u32, DemoError>;
 
-  // Fills a fresh project: build_demo_graph() on the main graph, plus two functions that show
-  // navigation between graphs. GraphNotEmpty if the main graph has nodes or the project already
+  // Fills a fresh project: first build_demo_graph() on the main graph (so the tiles keep node ids
+  // from 0), then two functions that show navigation between graphs, then the Main nodes below. GraphNotEmpty if the main graph has nodes or the project already
   // has functions (checked first); otherwise the errors of build_demo_graph. Returns the number of
   // nodes added to all graphs, Entry and Return nodes included.
   //
@@ -87,6 +87,7 @@ export namespace lb
   //   "index", For Loop out 2 (Completed) -> Return exec.
   // Main, left of the tiles: Integer Value "0" (-700, 0), Integer Value "9" (-700, 110) and a call to
   //   Count Up (-440, 0), with the values wired to "first" and "last".
-  // Describe is added first (SymbolId 0, GraphId 1), then Count Up (SymbolId 1, GraphId 2).
+  // Describe is added first, then Count Up, so on a project with no extra graphs they get
+  // SymbolId 0 / GraphId 1 and SymbolId 1 / GraphId 2.
   auto build_demo_project(Project &project, const DemoLayout &layout) -> au::ResultT<u32, DemoError>;
 } // namespace lb
