@@ -79,7 +79,7 @@ extern "C"
   EMSCRIPTEN_KEEPALIVE auto lb_add_card(f32 sx, f32 sy) -> void
   {
     if (g_engine)
-      g_engine->add_card_at(sx, sy);
+      g_engine->add_node_at(sx, sy);
   }
 
   EMSCRIPTEN_KEEPALIVE auto lb_delete_selected() -> void

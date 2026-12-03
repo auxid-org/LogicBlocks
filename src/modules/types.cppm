@@ -78,12 +78,7 @@ export namespace lb
 
   // A node has at most this many pins on each side.
   inline constexpr u32 MAX_PINS_PER_SIDE = 64u;
-  inline constexpr f32 CARD_W = 180.0f;
-  inline constexpr f32 CARD_H = 96.0f;
-  inline constexpr f32 GAP_X = 120.0f;
-  inline constexpr f32 GAP_Y = 70.0f;
-  inline constexpr f32 PORT_Y = 58.0f;
-  inline constexpr u32 MAX_GLYPHS = 65536u;
+  inline constexpr u32 MAX_GLYPHS = 262144u;
 
   enum class PinDirection : u8
   {

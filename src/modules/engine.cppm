@@ -10,6 +10,10 @@
 export module logicblocks.engine;
 
 import logicblocks.types;
+import logicblocks.type_registry;
+import logicblocks.node_library;
+import logicblocks.graph;
+import logicblocks.demo;
 
 using namespace au;
 
@@ -29,7 +33,7 @@ export namespace lb
     u32 text_cache_hits = 0;
   };
 
-  // Owns the canvas, camera and scene, and turns pointer input into scene edits.
+  // Owns the canvas, camera and graph, and turns pointer input into graph edits.
   // It knows nothing about the platform: the caller supplies the surface through
   // `info` and calls on_frame() from its own main loop.
   class Engine
@@ -51,9 +55,9 @@ public:
     auto pointer_up() -> void;
     auto wheel(f32 sx, f32 sy, f32 factor) -> void;
 
-    // Adds a card centred on the point, wired from the last clicked card if it's still there.
-    auto add_card_at(f32 sx, f32 sy) -> void;
-    // Hides every selected card with its connectors (Scene2D keeps them for restore_card).
+    // Adds a node of the next built-in template centred on the point, wired from the last clicked node if live.
+    auto add_node_at(f32 sx, f32 sy) -> void;
+    // Hides every selected node with its edges (Graph keeps them for restore_node).
     auto delete_selected() -> void;
 
     [[nodiscard]] auto stats() const -> EngineStats;
@@ -71,7 +75,9 @@ protected:
 private:
     Canvas2D m_canvas;
     Camera2D m_camera;
-    Scene2D m_scene;
+    TypeRegistry m_types;
+    NodeLibrary m_library;
+    Graph m_graph{m_types};
     TextRunCache m_trc;
 
     Vec<GlyphQuad> m_glyphs;
@@ -88,11 +94,10 @@ private:
     u64 m_generation = 1;
     u32 m_hovered = INVALID_INDEX;
     u32 m_last_clicked = INVALID_INDEX; // survives the selection clear of a double-click's first press
+    u32 m_next_template = 0u;
 
 private:
-    auto add_card(f32 x, f32 y, u32 header, u32 flags) -> u32;
-    auto build_scene() -> void;
-    auto card_at(f32 sx, f32 sy) -> u32;
-    auto emit_labels(u32 idx) -> void;
+    auto node_at(f32 sx, f32 sy) -> NodeId;
+    auto emit_labels(NodeId node) -> void;
   };
 } // namespace lb
