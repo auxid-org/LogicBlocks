@@ -182,6 +182,13 @@ namespace
       add_test("error_bad_graphs", [this] { return error_bad_graphs(); });
       add_test("error_bad_functions", [this] { return error_bad_functions(); });
       add_test("rejects_all_prefixes", [this] { return rejects_all_prefixes(); });
+      add_test("groups_none_omits_grup_and_dissolved_not_saved",
+               [this] { return groups_none_omits_grup_and_dissolved_not_saved(); });
+      add_test("groups_round_trip_lazy_and_eager", [this] { return groups_round_trip_lazy_and_eager(); });
+      add_test("to_text_groups", [this] { return to_text_groups(); });
+      add_test("error_bad_groups", [this] { return error_bad_groups(); });
+      add_test("error_bad_directory_grup", [this] { return error_bad_directory_grup(); });
+      add_test("error_bad_graphs_group_kind", [this] { return error_bad_graphs_group_kind(); });
     }
 
     auto check_bytes_eq(Span<const u8> actual, Span<const u8> expected, const char *label) -> bool
@@ -1109,6 +1116,383 @@ namespace
           return false;
       }
       return true;
+    }
+
+    static auto build_with_grup_section(const Vec<u8> &base_5, Span<const u32> grup_words, const char fourcc[4])
+        -> Vec<u8>
+    {
+      const usize old_dir_end = sizeof(LbpHeader) + LBP_SECTION_COUNT * sizeof(LbpSection);
+      const usize new_dir_end = sizeof(LbpHeader) + LBP_SECTION_COUNT_WITH_GROUPS * sizeof(LbpSection);
+      const usize payload_bytes = base_5.size() - old_dir_end;
+
+      Vec<u8> out(new_dir_end + payload_bytes, 0u);
+      AU_UNSAFE std::memcpy(out.data(), base_5.data(), sizeof(LbpHeader));
+      AU_UNSAFE std::memcpy(out.data() + new_dir_end, base_5.data() + old_dir_end, payload_bytes);
+
+      for (u32 i = 0u; i < LBP_SECTION_COUNT; ++i)
+      {
+        LbpSection sec = read_section(Span<const u8>(base_5.data(), base_5.size()), i);
+        sec.offset += sizeof(LbpSection);
+        write_section(out, i, sec);
+      }
+
+      while ((out.size() & 7u) != 0u)
+        out.push_back(0u);
+      const u64 grup_off = static_cast<u64>(out.size());
+      const u64 grup_size = static_cast<u64>(grup_words.size()) * sizeof(u32);
+      for (u32 w : grup_words)
+      {
+        const usize pos = out.size();
+        out.resize(pos + sizeof(u32));
+        write_u32_le(out.data() + pos, w);
+      }
+      while ((out.size() & 7u) != 0u)
+        out.push_back(0u);
+
+      LbpSection grup_sec{};
+      AU_UNSAFE std::memcpy(grup_sec.fourcc, fourcc, 4u);
+      grup_sec.reserved = 0u;
+      grup_sec.offset = grup_off;
+      grup_sec.size = grup_size;
+      grup_sec.hash = lbp_hash(Span<const u8>(out.data() + grup_off, static_cast<usize>(grup_size)));
+      write_section(out, LBP_SECTION_COUNT, grup_sec);
+
+      LbpHeader hdr = read_header(Span<const u8>(out.data(), out.size()));
+      hdr.section_count = LBP_SECTION_COUNT_WITH_GROUPS;
+      hdr.file_size = static_cast<u64>(out.size());
+      write_header(out, hdr);
+      recompute_dir_hash(out);
+      return out;
+    }
+
+    auto groups_none_omits_grup_and_dissolved_not_saved() -> bool
+    {
+      auto p_plain = build_small_project_for_errors();
+      Vec<u8> bytes_plain_1;
+      Vec<u8> bytes_plain_2;
+      p_plain->save(bytes_plain_1);
+      p_plain->save(bytes_plain_2);
+      if (!check(bytes_plain_1.size() >= sizeof(LbpHeader), "plain save non-empty"))
+        return false;
+      const LbpHeader hdr1 = read_header(Span<const u8>(bytes_plain_1.data(), bytes_plain_1.size()));
+      if (!check_eq(hdr1.section_count, LBP_SECTION_COUNT, "no groups -> section_count 5") ||
+          !check_bytes_eq(Span<const u8>(bytes_plain_2.data(), bytes_plain_2.size()),
+                          Span<const u8>(bytes_plain_1.data(), bytes_plain_1.size()), "save twice byte-identical"))
+        return false;
+
+      // Same project, with a group added, collapsed, and dissolved -> still 5 sections and identical bytes.
+      auto p_dissolved = build_small_project_for_errors();
+      Graph *mg = p_dissolved->graph(MAIN_GRAPH);
+      const NodeId members[] = {0u, 1u};
+      auto rg = mg->add_group(Span<const NodeId>(members, 2u), "Temp");
+      if (!check(rg.is_ok(), "add_group succeeds") ||
+          !check(mg->collapse(rg.unwrap()), "collapse succeeds") ||
+          !check(mg->ungroup(rg.unwrap()), "ungroup dissolves group"))
+        return false;
+
+      Vec<u8> bytes_dissolved;
+      p_dissolved->save(bytes_dissolved);
+      if (!check(bytes_dissolved.size() >= sizeof(LbpHeader), "dissolved save non-empty"))
+        return false;
+      const LbpHeader hdr_d = read_header(Span<const u8>(bytes_dissolved.data(), bytes_dissolved.size()));
+      return check_eq(hdr_d.section_count, LBP_SECTION_COUNT, "dissolved group -> section_count 5") &&
+             check_bytes_eq(Span<const u8>(bytes_dissolved.data(), bytes_dissolved.size()),
+                            Span<const u8>(bytes_plain_1.data(), bytes_plain_1.size()),
+                            "dissolved group bytes match project without group");
+    }
+
+    auto groups_round_trip_lazy_and_eager() -> bool
+    {
+      Project orig;
+      const PinTypeId t_int = orig.types().find("integer");
+      const TemplateId tmpl_int = orig.library().find("Integer Value");
+      const TemplateId tmpl_for = orig.library().find("For Loop");
+
+      Signature sig;
+      sig.inputs.push_back({"x", t_int});
+      sig.outputs.push_back({"y", t_int});
+      const SymbolId fn = orig.add_function("F", sig).unwrap();
+      const GraphId fn_gid = orig.function_graph(fn);
+
+      // Main: dead node 0 (to verify dense renumbering of members), then n1, n2, n3, n4.
+      Graph *mg = orig.graph(MAIN_GRAPH);
+      const NodeId m_dead = mg->instantiate(orig.library(), tmpl_int, 0.0f, 0.0f).unwrap();
+      const NodeId m1 = mg->instantiate(orig.library(), tmpl_int, 10.0f, 20.0f).unwrap();
+      const NodeId m2 = mg->instantiate(orig.library(), tmpl_for, 250.0f, 20.0f).unwrap();
+      const NodeId m3 = mg->instantiate(orig.library(), tmpl_int, 10.0f, 200.0f).unwrap();
+      const NodeId m4 = orig.add_call(MAIN_GRAPH, fn, 500.0f, 200.0f).unwrap();
+      mg = orig.graph(MAIN_GRAPH);
+      (void)mg->connect(mg->node_output(m1, 0u), mg->node_input(m2, 1u));
+      (void)mg->connect(mg->node_output(m3, 0u), mg->node_input(m4, 1u));
+      (void)mg->remove_node(m_dead);
+
+      const NodeId main_exp_m[] = {m1, m2};
+      const NodeId main_col_m[] = {m3, m4};
+      auto r_g0 = mg->add_group(Span<const NodeId>(main_exp_m, 2u), "MainExp");
+      auto r_g1 = mg->add_group(Span<const NodeId>(main_col_m, 2u), "MainCol");
+      if (!check(r_g0.is_ok() && r_g1.is_ok(), "add Main groups") ||
+          !check(mg->collapse(r_g1.unwrap()), "collapse MainCol"))
+        return false;
+
+      // Function graph: group over Entry + Return, collapsed.
+      Graph *fg = orig.graph(fn_gid);
+      const NodeId fn_m[] = {orig.function_entry(fn), orig.function_return(fn)};
+      auto r_fg = fg->add_group(Span<const NodeId>(fn_m, 2u), "FnCol");
+      if (!check(r_fg.is_ok(), "add Function group") ||
+          !check(fg->collapse(r_fg.unwrap()), "collapse FnCol"))
+        return false;
+
+      Vec<u8> bytes_orig;
+      orig.save(bytes_orig);
+      const String text_orig = orig.to_text();
+      if (!check(bytes_orig.size() >= sizeof(LbpHeader) + LBP_SECTION_COUNT_WITH_GROUPS * sizeof(LbpSection),
+                 "saved with 6 sections"))
+        return false;
+
+      const LbpHeader hdr = read_header(Span<const u8>(bytes_orig.data(), bytes_orig.size()));
+      const LbpSection last_sec = read_section(Span<const u8>(bytes_orig.data(), bytes_orig.size()), 5u);
+      if (!check_eq(hdr.section_count, LBP_SECTION_COUNT_WITH_GROUPS, "section_count == 6") ||
+          !check(fourcc_equals(last_sec.fourcc, "GRUP"), "last section fourcc == GRUP"))
+        return false;
+
+      for (int pass = 0; pass < 2; ++pass)
+      {
+        const bool lazy = (pass == 0);
+        auto r_load = Project::load(Span<const u8>(bytes_orig.data(), bytes_orig.size()), lazy);
+        if (!check(r_load.is_ok(), lazy ? "lazy load succeeds" : "eager load succeeds"))
+          return false;
+        au::memory::Box<Project> loaded = std::move(r_load).unwrap();
+
+        if (lazy && !check_not(loaded->is_graph_loaded(fn_gid), "function graph initially pending in lazy load"))
+          return false;
+
+        // Check loaded groups in Main and Function graph.
+        const Graph *lmg = loaded->graph(MAIN_GRAPH);
+        if (!check(lmg != nullptr, "Main graph loaded") ||
+            !check_eq(lmg->group_count(), 2u, "Main has 2 groups") ||
+            !check_eq(lmg->group_title(0u), "MainExp", "Main group 0 title") ||
+            !check_not(lmg->is_group_collapsed(0u), "Main group 0 expanded") ||
+            !check_eq(lmg->group_proxy(0u), INVALID_INDEX, "Main group 0 has no proxy") ||
+            !check_eq(lmg->group_title(1u), "MainCol", "Main group 1 title") ||
+            !check(lmg->is_group_collapsed(1u), "Main group 1 collapsed") ||
+            !check_neq(lmg->group_proxy(1u), INVALID_INDEX, "Main group 1 has proxy") ||
+            !check(lmg->is_node_live(lmg->group_proxy(1u)), "Main group 1 proxy live") ||
+            !check(lmg->is_proxy_node(lmg->group_proxy(1u)), "Main group 1 proxy is_proxy_node"))
+          return false;
+
+        const Span<const NodeId> lm0 = lmg->group_members(0u);
+        const Span<const NodeId> lm1 = lmg->group_members(1u);
+        if (!check_eq(static_cast<u32>(lm0.size()), 2u, "MainExp 2 members") ||
+            !check_eq(lm0[0], 0u, "MainExp dense member 0") ||
+            !check_eq(lm0[1], 1u, "MainExp dense member 1") ||
+            !check_eq(static_cast<u32>(lm1.size()), 2u, "MainCol 2 members") ||
+            !check_eq(lm1[0], 2u, "MainCol dense member 2") ||
+            !check_eq(lm1[1], 3u, "MainCol dense member 3"))
+          return false;
+
+        const Graph *lfg = loaded->graph(fn_gid);
+        if (!check(lfg != nullptr, "Function graph decoded") ||
+            !check_eq(lfg->group_count(), 1u, "Function graph has 1 group") ||
+            !check_eq(lfg->group_title(0u), "FnCol", "FnCol title") ||
+            !check(lfg->is_group_collapsed(0u), "FnCol collapsed") ||
+            !check_neq(lfg->group_proxy(0u), INVALID_INDEX, "FnCol has proxy") ||
+            !check(lfg->is_node_live(lfg->group_proxy(0u)), "FnCol proxy live"))
+          return false;
+
+        const Span<const NodeId> lfm = lfg->group_members(0u);
+        if (!check_eq(static_cast<u32>(lfm.size()), 2u, "FnCol 2 members") ||
+            !check_eq(lfm[0], 0u, "FnCol member 0") ||
+            !check_eq(lfm[1], 1u, "FnCol member 1"))
+          return false;
+
+        if (!check_eq(loaded->to_text(), text_orig, "loaded to_text matches original"))
+          return false;
+
+        Vec<u8> bytes_resaved;
+        loaded->save(bytes_resaved);
+        if (!check_bytes_eq(Span<const u8>(bytes_resaved.data(), bytes_resaved.size()),
+                            Span<const u8>(bytes_orig.data(), bytes_orig.size()), "resaved bytes match original"))
+          return false;
+      }
+
+      return true;
+    }
+
+    auto to_text_groups() -> bool
+    {
+      Project p;
+      const PinTypeId t_int = p.types().find("integer");
+      const TemplateId tmpl_int = p.library().find("Integer Value");
+      const TemplateId tmpl_for = p.library().find("For Loop");
+      Graph *g = p.graph(MAIN_GRAPH);
+
+      const NodeId n_dead = g->instantiate(p.library(), tmpl_int, 0.0f, 0.0f).unwrap();
+      const NodeId n1 = g->instantiate(p.library(), tmpl_int, 0.0f, 100.0f).unwrap();
+      const NodeId n_dead_member = g->instantiate(p.library(), tmpl_int, 0.0f, 200.0f).unwrap();
+      const NodeId n2 = g->instantiate(p.library(), tmpl_for, 300.0f, 0.0f).unwrap();
+      const NodeId n3 = g->instantiate(p.library(), tmpl_int, 0.0f, 300.0f).unwrap();
+
+      g->set_value(n1, "1");
+      g->set_value(n3, "3");
+      (void)g->connect(g->node_output(n1, 0u), g->node_input(n2, 1u)).unwrap();
+
+      const NodeId m_dis[] = {n3};
+      auto r_dis = g->add_group(Span<const NodeId>(m_dis, 1u), "Dis");
+      const NodeId m_col[] = {n1, n_dead_member, n2};
+      auto r_col = g->add_group(Span<const NodeId>(m_col, 3u), "G");
+      const NodeId m_emp[] = {n_dead};
+      auto r_emp = g->add_group(Span<const NodeId>(m_emp, 1u), "Empty");
+      if (!check(r_dis.is_ok() && r_col.is_ok() && r_emp.is_ok(), "add groups") ||
+          !check(g->ungroup(r_dis.unwrap()), "ungroup Dis") ||
+          !check(g->remove_node(n_dead), "remove n_dead") ||
+          !check(g->remove_node(n_dead_member), "remove n_dead_member") ||
+          !check(g->collapse(r_col.unwrap()), "collapse G"))
+        return false;
+
+      const NodeId m_exp[] = {n3};
+      auto r_exp = g->add_group(Span<const NodeId>(m_exp, 1u), "H");
+      if (!check(r_exp.is_ok(), "add group H"))
+        return false;
+
+      const String int_hex = hex32(p.types().color(t_int));
+      const StringView int_hex_sv = int_hex;
+
+      String expected = format_type_lines(p.types());
+      expected.append("functions 0\n"
+                      "graphs 1\n"
+                      "  0 \"Main\" main\n"
+                      "    node 0 builtin \"Integer Value\" 0 100 ");
+      expected.append(int_hex_sv);
+      expected.append("\n"
+                      "      template \"Integer Value\"\n"
+                      "      value integer \"1\"\n"
+                      "      pin 0 out \"\" 3\n"
+                      "    node 1 builtin \"For Loop\" 300 0 FFF65C8B\n"
+                      "      template \"For Loop\"\n"
+                      "      pin 1 in \"\" 0\n"
+                      "      pin 2 in \"First Index\" 3\n"
+                      "      pin 3 in \"Last Index\" 3\n"
+                      "      pin 4 in \"Step\" 3\n"
+                      "      pin 5 out \"Loop Body\" 0\n"
+                      "      pin 6 out \"Index\" 3\n"
+                      "      pin 7 out \"Completed\" 0\n"
+                      "    node 2 builtin \"Integer Value\" 0 300 ");
+      expected.append(int_hex_sv);
+      expected.append("\n"
+                      "      template \"Integer Value\"\n"
+                      "      value integer \"3\"\n"
+                      "      pin 8 out \"\" 3\n"
+                      "    edge 0 0 2\n"
+                      "    group 0 \"G\" collapsed 0 1\n"
+                      "    group 1 \"H\" expanded 2\n");
+
+      return check_eq(p.to_text(), expected, "to_text group lines with dense ids and dropped removed member");
+    }
+
+    auto error_bad_groups() -> bool
+    {
+      auto p = build_small_project_for_errors();
+      Vec<u8> base;
+      p->save(base);
+      if (!check(base.size() >= sizeof(LbpHeader) + LBP_SECTION_COUNT * sizeof(LbpSection), "valid save"))
+        return false;
+
+      // Graph 0 has 3 nodes (0, 1, 2); Graph 1 has 2 nodes (0, 1). String 0 is "".
+      // 1. member id out of range
+      {
+        const Vec<u32> words = {2u, 1u, 0u, 0u, 2u, 0u, 99u, 0u};
+        const Vec<u8> bytes = build_with_grup_section(base, Span<const u32>(words.data(), words.size()), "GRUP");
+        auto r = Project::load(Span<const u8>(bytes.data(), bytes.size()));
+        if (!check(r.is_err() && r.unwrap_err() == LoadError::BadGroups, "member id out of range -> BadGroups"))
+          return false;
+      }
+
+      // 2. a node in two groups
+      {
+        const Vec<u32> words = {2u, 2u, 0u, 0u, 1u, 0u, 0u, 0u, 1u, 0u, 0u};
+        const Vec<u8> bytes = build_with_grup_section(base, Span<const u32>(words.data(), words.size()), "GRUP");
+        auto r = Project::load(Span<const u8>(bytes.data(), bytes.size()));
+        if (!check(r.is_err() && r.unwrap_err() == LoadError::BadGroups, "node in two groups -> BadGroups"))
+          return false;
+      }
+
+      // 3. empty group (member_count == 0)
+      {
+        const Vec<u32> words = {2u, 1u, 0u, 0u, 0u, 0u};
+        const Vec<u8> bytes = build_with_grup_section(base, Span<const u32>(words.data(), words.size()), "GRUP");
+        auto r = Project::load(Span<const u8>(bytes.data(), bytes.size()));
+        if (!check(r.is_err() && r.unwrap_err() == LoadError::BadGroups, "empty group -> BadGroups"))
+          return false;
+      }
+
+      // 4. collapsed value 2
+      {
+        const Vec<u32> words = {2u, 1u, 0u, 2u, 1u, 0u, 0u};
+        const Vec<u8> bytes = build_with_grup_section(base, Span<const u32>(words.data(), words.size()), "GRUP");
+        auto r = Project::load(Span<const u8>(bytes.data(), bytes.size()));
+        if (!check(r.is_err() && r.unwrap_err() == LoadError::BadGroups, "collapsed value 2 -> BadGroups"))
+          return false;
+      }
+
+      // 5. graph_count mismatch
+      {
+        const Vec<u32> words = {1u, 1u, 0u, 0u, 1u, 0u};
+        const Vec<u8> bytes = build_with_grup_section(base, Span<const u32>(words.data(), words.size()), "GRUP");
+        auto r = Project::load(Span<const u8>(bytes.data(), bytes.size()));
+        if (!check(r.is_err() && r.unwrap_err() == LoadError::BadGroups, "graph_count mismatch -> BadGroups"))
+          return false;
+      }
+
+      return true;
+    }
+
+    auto error_bad_directory_grup() -> bool
+    {
+      auto p = build_small_project_for_errors();
+      Vec<u8> base;
+      p->save(base);
+      if (!check(base.size() >= sizeof(LbpHeader) + LBP_SECTION_COUNT * sizeof(LbpSection), "valid save"))
+        return false;
+
+      const Vec<u32> words = {2u, 1u, 0u, 0u, 1u, 0u, 0u};
+      const Vec<u8> bytes = build_with_grup_section(base, Span<const u32>(words.data(), words.size()), "XXXX");
+      auto r = Project::load(Span<const u8>(bytes.data(), bytes.size()));
+      return check(r.is_err() && r.unwrap_err() == LoadError::BadDirectory,
+                   "section_count 6 with 6th fourcc != GRUP -> BadDirectory");
+    }
+
+    auto error_bad_graphs_group_kind() -> bool
+    {
+      auto p = build_small_project_for_errors();
+      Vec<u8> bytes;
+      p->save(bytes);
+      if (!check(bytes.size() >= sizeof(LbpHeader) + LBP_SECTION_COUNT * sizeof(LbpSection), "valid save"))
+        return false;
+
+      const Span<const u8> span(bytes.data(), bytes.size());
+      const LbpSection grph = read_section(span, 3u);
+      const LbpSection gblk = read_section(span, 4u);
+      const usize g0_off = static_cast<usize>(grph.offset) + 4u;
+      const u32 node_count = read_u32_le(bytes.data() + g0_off + 12u);
+      const u64 block_offset = read_u64_le(bytes.data() + g0_off + 24u);
+      const u64 block_size = read_u64_le(bytes.data() + g0_off + 32u);
+      if (!check(node_count > 0u, "graph 0 has nodes"))
+        return false;
+
+      const usize node0_off = static_cast<usize>(gblk.offset + block_offset);
+      LbpNode node0{};
+      AU_UNSAFE std::memcpy(&node0, bytes.data() + node0_off, sizeof(node0));
+      node0.kind = static_cast<u8>(NodeKind::Group); // 4
+      AU_UNSAFE std::memcpy(bytes.data() + node0_off, &node0, sizeof(node0));
+
+      const u64 new_block_hash =
+          lbp_hash(Span<const u8>(bytes.data() + gblk.offset + block_offset, static_cast<usize>(block_size)));
+      write_u64_le(bytes.data() + g0_off + 40u, new_block_hash);
+      recompute_section_and_dir_hash(bytes, 3u);
+      recompute_section_and_dir_hash(bytes, 4u);
+
+      auto r = Project::load(Span<const u8>(bytes.data(), bytes.size()));
+      return check(r.is_err() && r.unwrap_err() == LoadError::BadGraphs, "GBLK node with kind 4 (Group) -> BadGraphs");
     }
   };
 
