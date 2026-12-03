@@ -20,4 +20,5 @@ export import logicblocks.editor;
 export import logicblocks.lbp_format;
 export import logicblocks.project;
 export import logicblocks.workspace;
+export import logicblocks.stress;
 export import logicblocks.engine;
