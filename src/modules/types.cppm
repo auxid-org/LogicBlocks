@@ -68,6 +68,20 @@ export namespace lb
   inline constexpr PinTypeId INVALID_PIN_TYPE = 0xFFFFu;
   inline constexpr TemplateId INVALID_TEMPLATE = iavis::INVALID_INDEX;
 
+  // Project-level ids: a graph's index in its project, and a function symbol's index.
+  using GraphId = u32;
+  using SymbolId = u32;
+  inline constexpr GraphId INVALID_GRAPH = 0xFFFFFFFFu;
+  inline constexpr SymbolId INVALID_SYMBOL = 0xFFFFFFFFu;
+
+  enum class NodeKind : u8
+  {
+    Builtin, // made from a NodeLibrary template, or a plain NodeDesc
+    Call,    // calls a function symbol
+    Entry,   // a function graph's entry: the function's parameters as outputs
+    Return,  // a function graph's return: the function's results as inputs
+  };
+
   // Node layout (world units). A node is NODE_WIDTH wide; its height is computed by compute_node_height.
   inline constexpr f32 NODE_WIDTH = 180.0f;
   inline constexpr f32 NODE_HEADER_HEIGHT = 30.0f;
