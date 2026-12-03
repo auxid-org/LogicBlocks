@@ -202,6 +202,13 @@ namespace lb
     return validate_connect(m_scene, *m_types, m_pin_type, m_pin_dir, a, b).is_ok();
   }
 
+  auto Graph::can_connect_replacing(PinId a, PinId b) const -> bool
+  {
+    (void)a;
+    (void)b;
+    return false;
+  }
+
   auto Graph::move_node(NodeId node, f32 x, f32 y) -> bool
   {
     return m_scene.move_card(node, x, y);
@@ -438,6 +445,12 @@ namespace lb
     if (pin >= pin_count())
       return 0u;
     return m_scene.marker_links[pin];
+  }
+
+  auto Graph::pin_edges(PinId pin, Vec<EdgeId> &out) const -> void
+  {
+    (void)pin;
+    (void)out;
   }
 
   auto Graph::is_edge_live(EdgeId edge) const noexcept -> bool

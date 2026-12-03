@@ -52,6 +52,10 @@ namespace
       add_test("set_value_and_errors", [this] { return set_value_and_errors(); });
       add_test("counts_include_removed", [this] { return counts_include_removed(); });
       add_test("invalid_ids_defaults", [this] { return invalid_ids_defaults(); });
+      add_test("pin_edges_empty_and_appends", [this] { return pin_edges_empty_and_appends(); });
+      add_test("pin_edges_order_and_removed", [this] { return pin_edges_order_and_removed(); });
+      add_test("can_connect_replacing_occupied", [this] { return can_connect_replacing_occupied(); });
+      add_test("can_connect_replacing_errors", [this] { return can_connect_replacing_errors(); });
     }
 
     auto instantiate_for_loop() -> bool
@@ -648,6 +652,163 @@ namespace
              check_not(f.graph.is_edge_live(INVALID_INDEX), "is_edge_live invalid") &&
              check_eq(f.graph.edge_source(INVALID_INDEX), INVALID_INDEX, "edge_source invalid") &&
              check_eq(f.graph.edge_target(INVALID_INDEX), INVALID_INDEX, "edge_target invalid");
+    }
+
+    auto pin_edges_empty_and_appends() -> bool
+    {
+      GraphFixture f;
+      auto r0 = f.graph.instantiate(f.library, f.library.find("Integer Value"), 0.0f, 0.0f);
+      auto r1 = f.graph.instantiate(f.library, f.library.find("For Loop"), 400.0f, 0.0f);
+      if (!check(r0.is_ok() && r1.is_ok(), "instantiate nodes"))
+        return false;
+
+      const PinId out0 = f.graph.node_output(r0.unwrap(), 0u);
+      const PinId in1 = f.graph.node_input(r1.unwrap(), 1u);
+
+      Vec<EdgeId> edges;
+      f.graph.pin_edges(out0, edges);
+      if (!check(edges.empty(), "unconnected pin produces no edges"))
+        return false;
+
+      f.graph.pin_edges(INVALID_INDEX, edges);
+      f.graph.pin_edges(9999u, edges);
+      if (!check(edges.empty(), "invalid pins produce no edges"))
+        return false;
+
+      auto e0_res = f.graph.connect(out0, in1);
+      if (!check(e0_res.is_ok(), "connect out0 -> in1"))
+        return false;
+      const EdgeId e0 = e0_res.unwrap();
+
+      edges.push_back(77u);
+      f.graph.pin_edges(out0, edges);
+      return check_eq(static_cast<u32>(edges.size()), 2u, "pin_edges appends without clearing") &&
+             check_eq(edges[0], 77u, "existing element preserved") &&
+             check_eq(edges[1], e0, "connected edge appended");
+    }
+
+    auto pin_edges_order_and_removed() -> bool
+    {
+      GraphFixture f;
+      auto r0 = f.graph.instantiate(f.library, f.library.find("Integer Value"), 0.0f, 0.0f);
+      auto r1 = f.graph.instantiate(f.library, f.library.find("For Loop"), 400.0f, 0.0f);
+      auto r2 = f.graph.instantiate(f.library, f.library.find("For Loop"), 400.0f, 400.0f);
+      if (!check(r0.is_ok() && r1.is_ok() && r2.is_ok(), "instantiate nodes"))
+        return false;
+
+      const NodeId n1 = r1.unwrap();
+      const PinId out0 = f.graph.node_output(r0.unwrap(), 0u);
+      const PinId in1 = f.graph.node_input(n1, 1u);
+      const PinId in2 = f.graph.node_input(r2.unwrap(), 1u);
+
+      auto e0_res = f.graph.connect(out0, in1);
+      auto e1_res = f.graph.connect(out0, in2);
+      if (!check(e0_res.is_ok() && e1_res.is_ok(), "connect out0 to two inputs"))
+        return false;
+      const EdgeId e0 = e0_res.unwrap();
+      const EdgeId e1 = e1_res.unwrap();
+
+      Vec<EdgeId> edges;
+      f.graph.pin_edges(out0, edges);
+      if (!check_eq(static_cast<u32>(edges.size()), 2u, "output lists 2 edges") ||
+          !check_eq(edges[0], e0, "first edge in ascending id order") ||
+          !check_eq(edges[1], e1, "second edge in ascending id order"))
+        return false;
+
+      // Removed edge is not listed.
+      if (!check(f.graph.remove_edge(e0), "remove e0"))
+        return false;
+      edges.clear();
+      f.graph.pin_edges(out0, edges);
+      if (!check_eq(static_cast<u32>(edges.size()), 1u, "removed edge excluded") ||
+          !check_eq(edges[0], e1, "remaining edge e1 listed"))
+        return false;
+
+      // Edges of a removed node are not listed.
+      if (!check(f.graph.restore_edge(e0), "restore e0") ||
+          !check(f.graph.remove_node(n1), "remove n1"))
+        return false;
+      edges.clear();
+      f.graph.pin_edges(out0, edges);
+      if (!check_eq(static_cast<u32>(edges.size()), 1u, "edge of removed node excluded from out0") ||
+          !check_eq(edges[0], e1, "only live edge e1 remains"))
+        return false;
+
+      edges.clear();
+      f.graph.pin_edges(in1, edges);
+      return check(edges.empty(), "removed node pin lists no edges");
+    }
+
+    auto can_connect_replacing_occupied() -> bool
+    {
+      GraphFixture f;
+      auto r_int0 = f.graph.instantiate(f.library, f.library.find("Integer Value"), 0.0f, 0.0f);
+      auto r_int1 = f.graph.instantiate(f.library, f.library.find("Integer Value"), 0.0f, 400.0f);
+      auto r_for = f.graph.instantiate(f.library, f.library.find("For Loop"), 400.0f, 0.0f);
+      auto r_if = f.graph.instantiate(f.library, f.library.find("If-Else"), 400.0f, 400.0f);
+      auto r_while = f.graph.instantiate(f.library, f.library.find("While Loop"), 800.0f, 400.0f);
+      if (!check(r_int0.is_ok() && r_int1.is_ok() && r_for.is_ok() && r_if.is_ok() && r_while.is_ok(),
+                 "instantiate nodes"))
+        return false;
+
+      const PinId int0_out = f.graph.node_output(r_int0.unwrap(), 0u);
+      const PinId int1_out = f.graph.node_output(r_int1.unwrap(), 0u);
+      const PinId for_in_int = f.graph.node_input(r_for.unwrap(), 1u);
+      const PinId for_in_exec = f.graph.node_input(r_for.unwrap(), 0u);
+      const PinId if_out_exec = f.graph.node_output(r_if.unwrap(), 0u);
+      const PinId while_in_exec = f.graph.node_input(r_while.unwrap(), 0u);
+
+      if (!check(f.graph.can_connect(int0_out, for_in_int), "can_connect true initially") ||
+          !check(f.graph.can_connect_replacing(int0_out, for_in_int),
+                 "can_connect_replacing true where can_connect is"))
+        return false;
+
+      if (!check(f.graph.connect(int0_out, for_in_int).is_ok(), "occupy data input") ||
+          !check(f.graph.connect(if_out_exec, for_in_exec).is_ok(), "occupy exec output"))
+        return false;
+
+      return check_not(f.graph.can_connect(int1_out, for_in_int), "can_connect false for occupied data input") &&
+             check(f.graph.can_connect_replacing(int1_out, for_in_int),
+                   "can_connect_replacing true for occupied data input") &&
+             check(f.graph.can_connect_replacing(for_in_int, int1_out),
+                   "can_connect_replacing true in reverse order for occupied data input") &&
+             check_not(f.graph.can_connect(if_out_exec, while_in_exec),
+                       "can_connect false for occupied exec output") &&
+             check(f.graph.can_connect_replacing(if_out_exec, while_in_exec),
+                   "can_connect_replacing true for occupied exec output");
+    }
+
+    auto can_connect_replacing_errors() -> bool
+    {
+      GraphFixture f;
+      auto r_int0 = f.graph.instantiate(f.library, f.library.find("Integer Value"), 0.0f, 0.0f);
+      auto r_int1 = f.graph.instantiate(f.library, f.library.find("Integer Value"), 0.0f, 400.0f);
+      auto r_bool = f.graph.instantiate(f.library, f.library.find("Boolean Value"), 0.0f, 800.0f);
+      auto r_for = f.graph.instantiate(f.library, f.library.find("For Loop"), 400.0f, 0.0f);
+      auto r_dead = f.graph.instantiate(f.library, f.library.find("If-Else"), 800.0f, 0.0f);
+      if (!check(r_int0.is_ok() && r_int1.is_ok() && r_bool.is_ok() && r_for.is_ok() && r_dead.is_ok(),
+                 "instantiate nodes"))
+        return false;
+
+      const PinId int0_out = f.graph.node_output(r_int0.unwrap(), 0u);
+      const PinId int1_out = f.graph.node_output(r_int1.unwrap(), 0u);
+      const PinId bool_out = f.graph.node_output(r_bool.unwrap(), 0u);
+      const PinId for_in_int = f.graph.node_input(r_for.unwrap(), 1u);
+      const PinId for_out_int = f.graph.node_output(r_for.unwrap(), 1u);
+      const PinId for_out_exec = f.graph.node_output(r_for.unwrap(), 0u);
+      const PinId dead_in_exec = f.graph.node_input(r_dead.unwrap(), 0u);
+
+      if (!check(f.graph.remove_node(r_dead.unwrap()), "remove dead node") ||
+          !check(f.graph.connect(int0_out, for_in_int).is_ok(), "connect int0_out -> for_in_int"))
+        return false;
+
+      return check_not(f.graph.can_connect_replacing(int0_out, INVALID_INDEX), "false for INVALID_INDEX") &&
+             check_not(f.graph.can_connect_replacing(int0_out, 9999u), "false for out-of-range pin") &&
+             check_not(f.graph.can_connect_replacing(for_out_exec, dead_in_exec), "false for DeadNode") &&
+             check_not(f.graph.can_connect_replacing(for_in_int, for_out_int), "false for SameNode") &&
+             check_not(f.graph.can_connect_replacing(int0_out, int1_out), "false for SameDirection") &&
+             check_not(f.graph.can_connect_replacing(bool_out, for_in_int), "false for IncompatibleTypes") &&
+             check_not(f.graph.can_connect_replacing(int0_out, for_in_int), "false for DuplicateEdge");
     }
   };
 

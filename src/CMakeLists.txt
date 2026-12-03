@@ -4,6 +4,8 @@ add_library(LogicBlocks STATIC
     cpp/node_library.cpp
     cpp/graph.cpp
     cpp/demo.cpp
+    cpp/history.cpp
+    cpp/editor.cpp
     cpp/engine.cpp
     cpp/logicblocks.cpp
 )
@@ -17,6 +19,8 @@ target_sources(LogicBlocks
             modules/node_library.cppm
             modules/graph.cppm
             modules/demo.cppm
+            modules/history.cppm
+            modules/editor.cppm
             modules/engine.cppm
             modules/logicblocks.cppm
 )
