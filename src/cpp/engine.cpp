@@ -10,6 +10,7 @@
 module;
 
 #include <cstdio>
+#include <utility>
 
 module logicblocks.engine;
 
@@ -44,16 +45,21 @@ namespace lb
     engine->m_start_ns = time::monotonic_ns();
     engine->m_camera.set_viewport(css_width, css_height, dpr);
 
-    if (auto res = build_demo_project(engine->m_project, DemoLayout{}); res.is_err())
+    engine->m_project = memory::make_box<Project>();
+    if (auto res = build_demo_project(*engine->m_project, DemoLayout{}); res.is_err())
       return au::fail("Failed to build demo project");
 
     // Builds the BVH over every graph's seeded nodes in one pass instead of waiting for rebuild_if_due.
-    const u32 count = engine->m_project.graph_count();
+    const u32 count = engine->m_project->graph_count();
     for (u32 i = 0u; i < count; ++i)
-      engine->m_project.graph(i)->scene().finalize();
+      engine->m_project->graph(i)->scene().finalize();
+
+    engine->m_workspace = memory::make_box<Workspace>(*engine->m_project);
+    engine->m_editor = memory::make_box<Editor>(
+        engine->m_workspace->active_graph(), engine->m_workspace->active_history(), engine->m_project->library());
 
     // Load the active view into the camera (top-left corner so labels are readable; zoom out for LOD 1 / 2).
-    const GraphView view = engine->m_workspace.view(engine->m_workspace.active());
+    const GraphView view = engine->m_workspace->view(engine->m_workspace->active());
     engine->m_camera.origin_x = view.origin_x;
     engine->m_camera.origin_y = view.origin_y;
     engine->m_camera.zoom = view.zoom;
@@ -78,11 +84,11 @@ namespace lb
       m_panning = true;
       return;
     }
-    m_editor.set_zoom(m_camera.zoom);
+    m_editor->set_zoom(m_camera.zoom);
     const f32 wx = m_camera.screen_to_world_x(sx);
     const f32 wy = m_camera.screen_to_world_y(sy);
-    const Pick hit = m_editor.pick(wx, wy);
-    const PointerTarget target = m_editor.pointer_down(wx, wy, shift);
+    const Pick hit = m_editor->pick(wx, wy);
+    const PointerTarget target = m_editor->pointer_down(wx, wy, shift);
     if (target == PointerTarget::Empty)
     {
       m_panning = true;
@@ -103,17 +109,17 @@ namespace lb
       m_camera.pan_screen_delta(dx, dy);
       return;
     }
-    if (m_camera.compute_lod() == LodLevel::Lod2_Cluster && !m_editor.is_dragging_nodes() && !m_editor.wire().active)
+    if (m_camera.compute_lod() == LodLevel::Lod2_Cluster && !m_editor->is_dragging_nodes() && !m_editor->wire().active)
       return;
-    m_editor.set_zoom(m_camera.zoom);
-    m_editor.pointer_move(m_camera.screen_to_world_x(sx), m_camera.screen_to_world_y(sy));
+    m_editor->set_zoom(m_camera.zoom);
+    m_editor->pointer_move(m_camera.screen_to_world_x(sx), m_camera.screen_to_world_y(sy));
   }
 
   auto Engine::pointer_up(f32 sx, f32 sy) -> void
   {
     m_panning = false;
-    m_editor.set_zoom(m_camera.zoom);
-    m_editor.pointer_up(m_camera.screen_to_world_x(sx), m_camera.screen_to_world_y(sy));
+    m_editor->set_zoom(m_camera.zoom);
+    m_editor->pointer_up(m_camera.screen_to_world_x(sx), m_camera.screen_to_world_y(sy));
   }
 
   auto Engine::wheel(f32 sx, f32 sy, f32 factor) -> void
@@ -123,28 +129,28 @@ namespace lb
 
   auto Engine::double_click(f32 sx, f32 sy) -> NodeId
   {
-    m_editor.set_zoom(m_camera.zoom);
+    m_editor->set_zoom(m_camera.zoom);
     const f32 wx = m_camera.screen_to_world_x(sx);
     const f32 wy = m_camera.screen_to_world_y(sy);
     if (m_camera.compute_lod() == LodLevel::Lod2_Cluster)
       return INVALID_INDEX;
-    const Pick hit = m_editor.pick(wx, wy);
+    const Pick hit = m_editor->pick(wx, wy);
     if (hit.target == PointerTarget::Node || hit.target == PointerTarget::Pin)
     {
-      const Graph &g = m_workspace.active_graph();
+      const Graph &g = m_workspace->active_graph();
       if (g.node_value_type(hit.node) != ValueType::None)
         return hit.node;
       const NodeKind kind = g.node_kind(hit.node);
       if (kind == NodeKind::Call)
       {
         save_camera_view();
-        if (m_workspace.enter(hit.node, m_camera.viewport_w, m_camera.viewport_h))
+        if (m_workspace->enter(hit.node, m_camera.viewport_w, m_camera.viewport_h))
           on_navigated();
         return INVALID_INDEX;
       }
       if (kind == NodeKind::Entry || kind == NodeKind::Return)
       {
-        m_usages = m_workspace.usages_of(hit.node);
+        m_usages = m_workspace->usages_of(hit.node);
         ++m_usages_version;
         return INVALID_INDEX;
       }
@@ -157,7 +163,7 @@ namespace lb
 
   auto Engine::add_node_at(f32 wx, f32 wy) -> void
   {
-    const u32 tmpl_count = m_project.library().count();
+    const u32 tmpl_count = m_project->library().count();
     if (tmpl_count == 0u)
       return;
 
@@ -166,49 +172,85 @@ namespace lb
 
     const f32 x = wx - NODE_WIDTH * 0.5f;
     const f32 y = wy - NODE_HEADER_HEIGHT * 0.5f;
-    const NodeId node = m_editor.add_node(tid, x, y, m_last_clicked);
+    const NodeId node = m_editor->add_node(tid, x, y, m_last_clicked);
     if (node == INVALID_INDEX)
       return;
 
-    m_workspace.active_graph().scene().select_only(node);
+    m_workspace->active_graph().scene().select_only(node);
     m_last_clicked = node; // double-click again to grow a chain
   }
 
   auto Engine::delete_selected() -> void
   {
-    (void)m_editor.delete_selection();
+    (void)m_editor->delete_selection();
   }
 
   auto Engine::undo() -> bool
   {
-    return m_editor.undo();
+    return m_editor->undo();
   }
 
   auto Engine::redo() -> bool
   {
-    return m_editor.redo();
+    return m_editor->redo();
   }
 
   auto Engine::cancel() -> void
   {
     m_panning = false;
-    m_editor.cancel();
+    m_editor->cancel();
   }
 
   auto Engine::node_value(NodeId node) const noexcept -> StringView
   {
-    const Graph *g = m_project.graph(m_workspace.active());
+    const Graph *g = m_project->graph(m_workspace->active());
     return g ? g->node_value(node) : StringView{};
   }
 
   auto Engine::set_value(NodeId node, StringView text) -> bool
   {
-    return m_editor.set_value(node, text);
+    return m_editor->set_value(node, text);
+  }
+
+  auto Engine::save_project(Vec<u8> &out) -> void
+  {
+    m_project->save(out);
+  }
+
+  auto Engine::load_project(Span<const u8> bytes) -> u32
+  {
+    auto res = Project::load(bytes, true);
+    if (res.is_err())
+      return 1u + static_cast<u32>(res.unwrap_err());
+
+    m_usages_version += m_workspace->version() + 1u;
+
+    m_editor.reset();
+    m_workspace.reset();
+    m_project.reset();
+
+    m_project = std::move(res).unwrap();
+    m_workspace = memory::make_box<Workspace>(*m_project);
+    m_editor =
+        memory::make_box<Editor>(m_workspace->active_graph(), m_workspace->active_history(), m_project->library());
+
+    on_navigated();
+    return 0u;
+  }
+
+  auto Engine::import_lbg(Span<const u8> bytes, StringView name) -> u32
+  {
+    auto res = m_project->import_lbg(bytes, name);
+    if (res.is_err())
+      return 1u + static_cast<u32>(res.unwrap_err());
+    const LbgImport rep = res.unwrap();
+    (void)open_graph(rep.graph);
+    return 0u;
   }
 
   auto Engine::save_camera_view() -> void
   {
-    m_workspace.save_view(GraphView{
+    m_workspace->save_view(GraphView{
         .origin_x = m_camera.origin_x,
         .origin_y = m_camera.origin_y,
         .zoom = m_camera.zoom,
@@ -217,12 +259,12 @@ namespace lb
 
   auto Engine::on_navigated() -> void
   {
-    m_editor.bind(m_workspace.active_graph(), m_workspace.active_history());
-    const GraphView view = m_workspace.view(m_workspace.active());
+    m_editor->bind(m_workspace->active_graph(), m_workspace->active_history());
+    const GraphView view = m_workspace->view(m_workspace->active());
     m_camera.origin_x = view.origin_x;
     m_camera.origin_y = view.origin_y;
     m_camera.zoom = view.zoom;
-    m_editor.set_zoom(m_camera.zoom);
+    m_editor->set_zoom(m_camera.zoom);
     ++m_generation;
     m_last_clicked = INVALID_INDEX;
     m_panning = false;
@@ -232,7 +274,7 @@ namespace lb
   auto Engine::open_graph(GraphId graph) -> bool
   {
     save_camera_view();
-    if (!m_workspace.open(graph))
+    if (!m_workspace->open(graph))
       return false;
     on_navigated();
     return true;
@@ -241,7 +283,7 @@ namespace lb
   auto Engine::back() -> bool
   {
     save_camera_view();
-    if (!m_workspace.back())
+    if (!m_workspace->back())
       return false;
     on_navigated();
     return true;
@@ -250,7 +292,7 @@ namespace lb
   auto Engine::forward() -> bool
   {
     save_camera_view();
-    if (!m_workspace.forward())
+    if (!m_workspace->forward())
       return false;
     on_navigated();
     return true;
@@ -262,7 +304,7 @@ namespace lb
       return false;
     const CallSite site = m_usages[index];
     save_camera_view();
-    if (!m_workspace.open_at(site.graph, site.node, m_camera.viewport_w, m_camera.viewport_h))
+    if (!m_workspace->open_at(site.graph, site.node, m_camera.viewport_w, m_camera.viewport_h))
       return false;
     on_navigated();
     return true;
@@ -270,37 +312,37 @@ namespace lb
 
   auto Engine::graph_count() const noexcept -> u32
   {
-    return m_project.graph_count();
+    return m_project->graph_count();
   }
 
   auto Engine::graph_name(GraphId graph) const noexcept -> StringView
   {
-    return m_project.graph_name(graph);
+    return m_project->graph_name(graph);
   }
 
   auto Engine::graph_kind(GraphId graph) const noexcept -> GraphKind
   {
-    return m_project.graph_kind(graph);
+    return m_project->graph_kind(graph);
   }
 
   auto Engine::active_graph() const noexcept -> GraphId
   {
-    return m_workspace.active();
+    return m_workspace->active();
   }
 
   auto Engine::can_back() const noexcept -> bool
   {
-    return m_workspace.can_back();
+    return m_workspace->can_back();
   }
 
   auto Engine::can_forward() const noexcept -> bool
   {
-    return m_workspace.can_forward();
+    return m_workspace->can_forward();
   }
 
   auto Engine::breadcrumb() const noexcept -> Span<const GraphId>
   {
-    return m_workspace.breadcrumb();
+    return m_workspace->breadcrumb();
   }
 
   auto Engine::usages() const noexcept -> Span<const CallSite>
@@ -310,18 +352,18 @@ namespace lb
 
   auto Engine::node_title(GraphId graph, NodeId node) const noexcept -> StringView
   {
-    const Graph *g = m_project.graph(graph);
+    const Graph *g = m_project->graph(graph);
     return g ? g->node_title(node) : StringView{};
   }
 
   auto Engine::ui_version() const noexcept -> u32
   {
-    return m_workspace.version() + m_usages_version;
+    return m_workspace->version() + m_usages_version;
   }
 
   auto Engine::stats() const -> EngineStats
   {
-    const Graph &g = *m_project.graph(m_workspace.active());
+    const Graph &g = *m_project->graph(m_workspace->active());
     const auto &s = g.scene();
     const LodLevel lod = m_camera.compute_lod();
     return EngineStats{
@@ -340,7 +382,7 @@ namespace lb
 
   auto Engine::emit_labels(NodeId node) -> void
   {
-    const Graph &g = m_workspace.active_graph();
+    const Graph &g = m_workspace->active_graph();
     const Aabb2D rect = g.node_rect(node);
     const bool has_error = g.node_has_error(node);
     const StringView title = g.node_title(node);
@@ -391,8 +433,8 @@ namespace lb
     if (m_canvas.status() != 1)
       return true; // still initializing (init_async)
 
-    auto &s = m_workspace.active_graph().scene();
-    const bool dragging = m_editor.is_dragging_nodes();
+    auto &s = m_workspace->active_graph().scene();
+    const bool dragging = m_editor->is_dragging_nodes();
     // Fold added / hidden cards into a fresh BVH once edits settle (never mid-drag).
     s.index.rebuild_if_due(s.card_items(), s.card_count(), dragging, time::monotonic_ns());
 
@@ -415,16 +457,16 @@ namespace lb
     const Canvas2DSceneData scene{
         .cards = s.cards, .markers = s.markers, .beziers = s.beziers, .primitives = {}, .generation = m_generation};
 
-    const WirePreview &wire = m_editor.wire();
+    const WirePreview &wire = m_editor->wire();
     Canvas2DFrameParams params{};
     params.camera = m_camera;
     params.lod = lod;
     params.time_sec = static_cast<f32>(static_cast<f64>(time::monotonic_ns() - m_start_ns) * 1e-9);
     params.selected_card = s.primary;
-    params.hovered_card = m_editor.hovered_node();
+    params.hovered_card = m_editor->hovered_node();
     params.dragging_card = dragging ? s.primary : INVALID_INDEX;
-    params.selected_bezier = m_editor.selected_edge();
-    params.hovered_marker = m_editor.hovered_pin();
+    params.selected_bezier = m_editor->selected_edge();
+    params.hovered_marker = m_editor->hovered_pin();
     params.snap_marker = wire.snapped ? wire.snap_pin : INVALID_INDEX;
     params.glyphs = m_glyphs;
     params.clusters = m_clusters;

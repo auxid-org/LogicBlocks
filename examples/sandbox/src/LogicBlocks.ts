@@ -46,6 +46,10 @@ export interface LogicBlocksModule {
     _lb_usage_label(i: number, outPtr: number, cap: number): number;
     _lb_open_usage(i: number): number;
     _lb_ui_version(): number;
+    _lb_save_project(outLenPtr: number): number;
+    _lb_load_project(bytesPtr: number, len: number): number;
+    _lb_import_lbg(bytesPtr: number, len: number, namePtr: number): number;
+    HEAPU8: Uint8Array;
     HEAPU32: Uint32Array;
     lengthBytesUTF8(text: string): number;
     stringToUTF8(text: string, ptr: number, maxBytes: number): void;
@@ -195,6 +199,47 @@ export class LogicBlocks {
 
     uiVersion(): number {
         return this._mod ? (this._mod._lb_ui_version() >>> 0) : 0;
+    }
+
+    saveProject(): Uint8Array {
+        const mod = this._mod;
+        if (!mod) return new Uint8Array(0);
+        const lenPtr = mod._lb_alloc(4);
+        let dataPtr = 0;
+        try {
+            dataPtr = mod._lb_save_project(lenPtr);
+            const len = (mod.HEAPU32[lenPtr >>> 2] ?? 0) >>> 0;
+            if (!dataPtr || len === 0) return new Uint8Array(0);
+            return mod.HEAPU8.slice(dataPtr, dataPtr + len);
+        } finally {
+            if (dataPtr) mod._lb_free(dataPtr);
+            mod._lb_free(lenPtr);
+        }
+    }
+
+    loadProject(bytes: Uint8Array): number {
+        const mod = this._mod;
+        if (!mod) return 1;
+        const ptr = mod._lb_alloc(Math.max(1, bytes.byteLength));
+        try {
+            if (bytes.byteLength > 0) mod.HEAPU8.set(bytes, ptr);
+            return mod._lb_load_project(ptr, bytes.byteLength) >>> 0;
+        } finally {
+            mod._lb_free(ptr);
+        }
+    }
+
+    importLbg(bytes: Uint8Array, name: string): number {
+        const mod = this._mod;
+        if (!mod) return 1;
+        const ptr = mod._lb_alloc(Math.max(1, bytes.byteLength));
+        try {
+            if (bytes.byteLength > 0) mod.HEAPU8.set(bytes, ptr);
+            return this._with_c_string(name, (namePtr) =>
+                mod._lb_import_lbg(ptr, bytes.byteLength, namePtr) >>> 0);
+        } finally {
+            mod._lb_free(ptr);
+        }
     }
 
     private _attach_input(canvas: HTMLCanvasElement, mod: LogicBlocksModule): void {

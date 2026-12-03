@@ -232,6 +232,48 @@ extern "C"
     return g_engine ? g_engine->ui_version() : 0u;
   }
 
+  EMSCRIPTEN_KEEPALIVE auto lb_save_project(u32 *out_len) -> u8 *
+  {
+    if (!g_engine)
+    {
+      if (out_len)
+        *out_len = 0u;
+      return nullptr;
+    }
+    Vec<u8> bytes;
+    g_engine->save_project(bytes);
+    const u32 len = static_cast<u32>(bytes.size());
+    if (out_len)
+      *out_len = len;
+    if (len == 0u)
+      return nullptr;
+    // SAFETY: matched by lb_free.
+    auto *ptr = static_cast<u8 *>(memory::HeapAllocator::alloc(len));
+    if (!ptr)
+    {
+      if (out_len)
+        *out_len = 0u;
+      return nullptr;
+    }
+    std::memcpy(ptr, bytes.data(), len);
+    return ptr;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_load_project(const u8 *bytes, u32 len) -> u32
+  {
+    if (!g_engine || (!bytes && len > 0u))
+      return 1u;
+    return g_engine->load_project(Span<const u8>(bytes, len));
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_import_lbg(const u8 *bytes, u32 len, const char *name) -> u32
+  {
+    if (!g_engine || (!bytes && len > 0u) || !name)
+      return 1u;
+    const StringView sv = name;
+    return g_engine->import_lbg(Span<const u8>(bytes, len), sv);
+  }
+
   // [status, lod, zoom * 1000, visible cards, glyphs, clusters, selected, cards, pending, text cache hits]
   EMSCRIPTEN_KEEPALIVE auto lb_stats(u32 *out) -> void
   {

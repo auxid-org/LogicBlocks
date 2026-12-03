@@ -7,9 +7,34 @@
 // A copy of this license is included in the LICENSE file at the root of this project,
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
-import { Component, createRef, Fragment } from 'react'
+import { Component, createRef, Fragment, type ChangeEvent } from 'react'
 import { LogicBlocks, type GraphInfo } from './LogicBlocks';
 import './App.css'
+
+const LOAD_ERRORS = [
+  'TooSmall',
+  'BadMagic',
+  'UnsupportedVersion',
+  'SizeMismatch',
+  'BadDirectory',
+  'BadHash',
+  'BadStrings',
+  'BadTypes',
+  'BadGraphs',
+  'BadFunctions',
+];
+
+const LBG_ERRORS = [
+  'TooSmall',
+  'BadMagic',
+  'UnsupportedVersion',
+  'BadDirectory',
+  'BadHash',
+  'MissingChunk',
+  'BadChunk',
+  'BadContent',
+  'DuplicateName',
+];
 
 interface AppState {
   graphs: GraphInfo[];
@@ -18,11 +43,13 @@ interface AppState {
   canBack: boolean;
   canForward: boolean;
   usages: string[];
+  fileError: string | null;
 }
 
 class App extends Component<Record<string, never>, AppState> {
   private readonly lb = new LogicBlocks();
   private readonly canvasRef = createRef<HTMLCanvasElement>();
+  private readonly fileInputRef = createRef<HTMLInputElement>();
   private pollTimer: number | null = null;
   private lastUiVersion = -1;
   private mounted = false;
@@ -34,6 +61,7 @@ class App extends Component<Record<string, never>, AppState> {
     canBack: false,
     canForward: false,
     usages: [],
+    fileError: null,
   };
 
   componentDidMount(): void {
@@ -99,8 +127,57 @@ class App extends Component<Record<string, never>, AppState> {
     this.setState({ usages: [] });
   };
 
+  private readonly handleSave = (): void => {
+    const bytes = this.lb.saveProject();
+    if (bytes.byteLength === 0) return;
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    const blob = new Blob([copy], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'project.lbp';
+    a.click();
+    URL.revokeObjectURL(url);
+    this.setState({ fileError: null });
+    this.refreshPanel(true);
+  };
+
+  private readonly handleOpenClick = (): void => {
+    this.fileInputRef.current?.click();
+  };
+
+  private readonly handleFileChange = async (e: ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!this.mounted) return;
+
+    if (file.name.toLowerCase().endsWith('.lbg')) {
+      const graphName = file.name.slice(0, -4) || 'Imported';
+      const code = this.lb.importLbg(bytes, graphName);
+      if (code !== 0) {
+        const reason = LBG_ERRORS[code - 1] ?? `Error ${code}`;
+        this.setState({ fileError: `Import failed: ${reason}` });
+      } else {
+        this.setState({ fileError: null });
+      }
+    } else {
+      const code = this.lb.loadProject(bytes);
+      if (code !== 0) {
+        const reason = LOAD_ERRORS[code - 1] ?? `Error ${code}`;
+        this.setState({ fileError: `Load failed: ${reason}` });
+      } else {
+        this.setState({ fileError: null });
+      }
+    }
+    this.refreshPanel(true);
+  };
+
   render() {
-    const { graphs, activeGraph, breadcrumb, canBack, canForward, usages } = this.state;
+    const { graphs, activeGraph, breadcrumb, canBack, canForward, usages, fileError } = this.state;
 
     return (
       <div className="lb-shell">
@@ -108,6 +185,23 @@ class App extends Component<Record<string, never>, AppState> {
         <canvas ref={this.canvasRef} className="lb-canvas"></canvas>
 
         <aside className="lb-panel" aria-label="Graph navigation">
+          <div className="lb-file-row">
+            <button type="button" className="lb-file-btn" onClick={this.handleSave}>
+              Save
+            </button>
+            <button type="button" className="lb-file-btn" onClick={this.handleOpenClick}>
+              Open
+            </button>
+            <input
+              ref={this.fileInputRef}
+              type="file"
+              accept=".lbp,.lbg"
+              style={{ display: 'none' }}
+              onChange={this.handleFileChange}
+            />
+          </div>
+          {fileError && <div className="lb-file-error">{fileError}</div>}
+
           <div className="lb-nav-row">
             <button type="button" className="lb-nav-btn" disabled={!canBack} onClick={this.handleBack} title="Back (Alt+Left)">
               ←

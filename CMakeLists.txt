@@ -30,6 +30,10 @@ include(cmake/find_deps.cmake)
 
 add_subdirectory(src)
 
+if(NOT EMSCRIPTEN)
+    add_subdirectory(tools/lbp-dump)
+endif()
+
 if(LogicBlocks_BUILD_TESTS)
     add_subdirectory(tests)
 endif()

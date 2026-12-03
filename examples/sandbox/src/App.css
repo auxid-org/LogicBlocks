@@ -361,3 +361,39 @@
   font-size: 10px;
   line-height: 1.4;
 }
+
+.lb-file-row {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.lb-file-btn {
+  flex: 1 1 0;
+  padding: 3px 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f3f4f6;
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.lb-file-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.lb-file-error {
+  margin-bottom: 6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: rgba(239, 68, 68, 0.18);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+  font-size: 11px;
+  line-height: 1.3;
+  word-break: break-word;
+}
