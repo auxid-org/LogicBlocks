@@ -138,6 +138,11 @@ namespace lb
     if (hit.target == PointerTarget::Node || hit.target == PointerTarget::Pin)
     {
       const Graph &g = m_workspace->active_graph();
+      if (g.is_proxy_node(hit.node))
+      {
+        (void)m_editor->toggle_group(hit.node);
+        return INVALID_INDEX;
+      }
       if (g.node_value_type(hit.node) != ValueType::None)
         return hit.node;
       const NodeKind kind = g.node_kind(hit.node);
@@ -185,14 +190,18 @@ namespace lb
     (void)m_editor->delete_selection();
   }
 
-  auto Engine::group_selected(StringView) -> bool
+  auto Engine::group_selected(StringView title) -> bool
   {
-    return false;
+    const StringView name = title.empty() ? StringView("Group") : title;
+    return m_editor->group_selection(name) != INVALID_GROUP;
   }
 
   auto Engine::ungroup_selected() -> bool
   {
-    return false;
+    const NodeId primary = m_workspace->active_graph().scene().primary;
+    if (primary == INVALID_INDEX)
+      return false;
+    return m_editor->ungroup(primary);
   }
 
   auto Engine::undo() -> bool
@@ -399,7 +408,15 @@ namespace lb
     const StringView value = g.node_value(node);
     const u64 error_bit = has_error ? 1ull : 0ull;
     // The cache key encodes node id, title/value hash, and error flag so edits and renames invalidate cached glyphs.
-    const u64 text_hash = static_cast<u64>(fnv1a32(title) ^ fnv1a32(value)) & 0x7FFFFFFFull;
+    u32 text_bits = fnv1a32(title) ^ fnv1a32(value);
+    // A reused group proxy can change its pin names (they follow member titles), so fold them in.
+    if (g.is_proxy_node(node))
+    {
+      const u32 pin_cnt = g.node_pin_count(node);
+      for (u32 i = 0u; i < pin_cnt; ++i)
+        text_bits = (text_bits * 16777619u) ^ fnv1a32(g.pin_name(g.node_pin(node, i)));
+    }
+    const u64 text_hash = static_cast<u64>(text_bits) & 0x7FFFFFFFull;
     const u64 key = (static_cast<u64>(node) << 32u) | (text_hash << 1u) | error_bit;
     m_trc.emit(node, key, rect.min_x, rect.min_y, MAX_GLYPHS, m_glyphs, [&](f32 ox, f32 oy, Vec<GlyphQuad> &out) {
       emit_text(title, ox + 12.0f, oy + NODE_HEADER_HEIGHT * 0.5f, 13.0f, NODE_WIDTH - 24.0f,
