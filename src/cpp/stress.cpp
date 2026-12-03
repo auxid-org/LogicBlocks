@@ -8,3 +8,13 @@
 // and is also available at <https://www.apache.org/licenses/LICENSE-2.0>.
 
 module logicblocks.stress;
+
+namespace lb
+{
+  auto build_stress_project(Project &project, const StressOptions &options) -> au::ResultT<StressReport, StressError>
+  {
+    (void)project;
+    (void)options;
+    return au::fail(StressError::BuildFailed);
+  }
+} // namespace lb
