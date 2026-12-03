@@ -154,6 +154,8 @@ namespace lb
 
     m_node_title.push_back(String(desc.title));
     m_node_template.push_back(desc.template_id);
+    m_node_kind.push_back(desc.kind);
+    m_node_symbol.push_back(desc.symbol);
     m_node_value_type.push_back(desc.value_type);
     m_node_value.push_back(String(desc.value));
 
@@ -299,9 +301,12 @@ namespace lb
     return valid;
   }
 
-  auto Graph::set_node_title(NodeId, StringView) -> bool
+  auto Graph::set_node_title(NodeId node, StringView title) -> bool
   {
-    return false;
+    if (node >= node_count())
+      return false;
+    m_node_title[node] = String(title);
+    return true;
   }
 
   auto Graph::node_count() const noexcept -> u32
@@ -353,14 +358,18 @@ namespace lb
     return m_node_template[node];
   }
 
-  auto Graph::node_kind(NodeId) const noexcept -> NodeKind
+  auto Graph::node_kind(NodeId node) const noexcept -> NodeKind
   {
-    return NodeKind::Builtin;
+    if (node >= node_count())
+      return NodeKind::Builtin;
+    return m_node_kind[node];
   }
 
-  auto Graph::node_symbol(NodeId) const noexcept -> SymbolId
+  auto Graph::node_symbol(NodeId node) const noexcept -> SymbolId
   {
-    return INVALID_SYMBOL;
+    if (node >= node_count())
+      return INVALID_SYMBOL;
+    return m_node_symbol[node];
   }
 
   auto Graph::node_value_type(NodeId node) const noexcept -> ValueType
