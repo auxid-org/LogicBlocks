@@ -18,7 +18,7 @@ export namespace lb
 {
   enum class StressError : u8
   {
-    GraphNotEmpty,  // the project has nodes in Main, more graphs than Main, or functions (checked first)
+    GraphNotEmpty,  // Main has nodes (removed ones count), or the project has other graphs or functions
     InvalidOptions, // graphs == 0, functions >= graphs, or calls_per_graph > 0 with functions == 0
     BuildFailed,    // a Project or Graph call failed (a bug)
   };
@@ -51,7 +51,8 @@ export namespace lb
   //   1. functions "fn_0" .. "fn_<functions - 1>", each (index: integer) -> (text: string), so they
   //      are graphs 1 .. functions;
   //   2. Main-kind graphs "graph_<k>" for k = functions + 1 .. graphs - 1, so graph ids follow on;
-  //   3. in every graph, ascending: tiles_per_graph demo tiles laid out exactly like build_demo_graph
+  //   3. in every graph, ascending, first its tiles and then its calls (step 4): tiles_per_graph
+  //      (0 is allowed) demo tiles laid out exactly like build_demo_graph
   //      tiles (same nodes, values, edges and offsets within a tile, error tiles included) in a grid
   //      ceil(sqrt(tiles_per_graph)) tiles wide, tile i at
   //      ((i % width) * DEMO_TILE_WIDTH, STRESS_TILES_TOP + (i / width) * DEMO_TILE_HEIGHT),
