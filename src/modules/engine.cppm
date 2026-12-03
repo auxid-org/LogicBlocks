@@ -14,6 +14,8 @@ import logicblocks.type_registry;
 import logicblocks.node_library;
 import logicblocks.graph;
 import logicblocks.demo;
+import logicblocks.history;
+import logicblocks.editor;
 
 using namespace au;
 
@@ -33,7 +35,7 @@ export namespace lb
     u32 text_cache_hits = 0;
   };
 
-  // Owns the canvas, camera and graph, and turns pointer input into graph edits.
+  // Owns the canvas, camera, graph and editor, and turns pointer input into graph edits.
   // It knows nothing about the platform: the caller supplies the surface through
   // `info` and calls on_frame() from its own main loop.
   class Engine
@@ -52,13 +54,19 @@ public:
     // Screen coordinates are CSS pixels from the canvas' top-left corner.
     auto pointer_down(f32 sx, f32 sy, bool shift) -> void;
     auto pointer_move(f32 sx, f32 sy) -> void;
-    auto pointer_up() -> void;
+    auto pointer_up(f32 sx, f32 sy) -> void;
     auto wheel(f32 sx, f32 sy, f32 factor) -> void;
 
-    // Adds a node of the next built-in template centred on the point, wired from the last clicked node if live.
-    auto add_node_at(f32 sx, f32 sy) -> void;
-    // Hides every selected node with its edges (Graph keeps them for restore_node).
+    // Double-clicking a node with an editable value returns its NodeId; double-clicking empty
+    // space adds the next built-in template centred on the point and returns INVALID_INDEX.
+    auto double_click(f32 sx, f32 sy) -> NodeId;
     auto delete_selected() -> void;
+    auto undo() -> bool;
+    auto redo() -> bool;
+    auto cancel() -> void;
+
+    [[nodiscard]] auto node_value(NodeId node) const noexcept -> StringView;
+    auto set_value(NodeId node, StringView text) -> bool;
 
     [[nodiscard]] auto stats() const -> EngineStats;
 
@@ -78,13 +86,14 @@ private:
     TypeRegistry m_types;
     NodeLibrary m_library;
     Graph m_graph{m_types};
+    History m_history;
+    Editor m_editor{m_graph, m_history, m_library};
     TextRunCache m_trc;
 
     Vec<GlyphQuad> m_glyphs;
     Vec<Cluster2D> m_clusters;
     Vec<u32> m_visible;
 
-    bool m_dragging = false;
     bool m_panning = false;
 
     f32 m_last_x = 0.0f;
@@ -92,12 +101,11 @@ private:
     u64 m_start_ns = 0;
 
     u64 m_generation = 1;
-    u32 m_hovered = INVALID_INDEX;
     u32 m_last_clicked = INVALID_INDEX; // survives the selection clear of a double-click's first press
     u32 m_next_template = 0u;
 
 private:
-    auto node_at(f32 sx, f32 sy) -> NodeId;
+    auto add_node_at(f32 wx, f32 wy) -> void;
     auto emit_labels(NodeId node) -> void;
   };
 } // namespace lb

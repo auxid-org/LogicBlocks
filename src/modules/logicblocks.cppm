@@ -15,4 +15,6 @@ export import logicblocks.type_registry;
 export import logicblocks.node_library;
 export import logicblocks.graph;
 export import logicblocks.demo;
+export import logicblocks.history;
+export import logicblocks.editor;
 export import logicblocks.engine;

@@ -73,6 +73,9 @@ public:
     // is exec), and an exec input may be fed by many outputs.
     auto connect(PinId a, PinId b) -> au::ResultT<EdgeId, GraphError>;
     [[nodiscard]] auto can_connect(PinId a, PinId b) const -> bool; // connect() would succeed
+    // connect() would succeed, or fail only with PinOccupied (so it would after removing the edge
+    // that occupies the pin).
+    [[nodiscard]] auto can_connect_replacing(PinId a, PinId b) const -> bool;
 
     // --- Editing (false when the id is invalid or the call changes nothing) ---
     // Moves the top-left corner; pins and edge ends follow. False for a removed node.
@@ -120,6 +123,8 @@ public:
     [[nodiscard]] auto pin_row(PinId pin) const noexcept -> u32;
     // Live edges attached to the pin.
     [[nodiscard]] auto pin_edge_count(PinId pin) const noexcept -> u32;
+    // Appends the pin's live edges to `out` in ascending EdgeId order (nothing for an invalid pin).
+    auto pin_edges(PinId pin, Vec<EdgeId> &out) const -> void;
 
     // --- Edges ---
     [[nodiscard]] auto is_edge_live(EdgeId edge) const noexcept -> bool;

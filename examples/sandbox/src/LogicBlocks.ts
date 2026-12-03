@@ -20,8 +20,21 @@ export interface LogicBlocksModule {
     _lb_free(ptr: number): void;
     _lb_initialize(selector: number, fbW: number, fbH: number, cssW: number, cssH: number, dpr: number): void;
     _lb_resize(fbW: number, fbH: number, dpr: number): void;
+    _lb_pointer_down(sx: number, sy: number, shift: number): void;
+    _lb_pointer_move(sx: number, sy: number): void;
+    _lb_pointer_up(sx: number, sy: number): void;
+    _lb_wheel(sx: number, sy: number, factor: number): void;
+    _lb_double_click(sx: number, sy: number): number;
+    _lb_add_card(sx: number, sy: number): void;
+    _lb_delete_selected(): void;
+    _lb_undo(): void;
+    _lb_redo(): void;
+    _lb_cancel(): void;
+    _lb_node_value(node: number, outPtr: number, cap: number): number;
+    _lb_set_value(node: number, textPtr: number): number;
     lengthBytesUTF8(text: string): number;
     stringToUTF8(text: string, ptr: number, maxBytes: number): void;
+    UTF8ToString(ptr: number): string;
 }
 
 interface FramebufferSize {
@@ -39,13 +52,16 @@ export class LogicBlocks {
     private _canvas: HTMLCanvasElement | null = null;
     private _mod: LogicBlocksModule | null = null;
     private _observer: ResizeObserver | null = null;
+    private _inputAbort: AbortController | null = null;
+    private _disposed = false;
 
-    // Loads the module and starts the renderer once; attaches resize tracking on every call, so it
-    // pairs with dispose() (React StrictMode mounts, disposes and mounts again in dev).
+    // Loads the module and starts the renderer once; attaches resize and input tracking on every
+    // call so it pairs with dispose() (React StrictMode mounts, disposes and mounts again in dev).
     async initialize(canvas: HTMLCanvasElement): Promise<LogicBlocksModule> {
         if (this._canvas && this._canvas !== canvas)
             throw new Error("LogicBlocks: already bound to a different canvas");
 
+        this._disposed = false;
         if (!this._pending) {
             this._pending = this._load_and_start(canvas);
             this._pending.catch((err) => {
@@ -56,6 +72,7 @@ export class LogicBlocks {
             });
         }
         const mod = await this._pending;
+        if (this._disposed) return mod;
 
         this._observer?.disconnect();
         this._observer = new ResizeObserver((entries) => {
@@ -64,12 +81,104 @@ export class LogicBlocks {
         });
         this._observer.observe(canvas);
 
+        this._attach_input(canvas, mod);
+
         return mod;
     }
 
     dispose(): void {
+        this._disposed = true;
         this._observer?.disconnect();
         this._observer = null;
+        this._inputAbort?.abort();
+        this._inputAbort = null;
+    }
+
+    private _attach_input(canvas: HTMLCanvasElement, mod: LogicBlocksModule): void {
+        this._inputAbort?.abort();
+        const controller = new AbortController();
+        this._inputAbort = controller;
+        const { signal } = controller;
+
+        canvas.addEventListener("pointerdown", (e) => {
+            // Left button edits/pans; middle button is forwarded so empty space pans without knowing hit state in JS.
+            if (e.button !== 0 && e.button !== 1) return;
+            canvas.setPointerCapture(e.pointerId);
+            mod._lb_pointer_down(e.offsetX, e.offsetY, e.shiftKey ? 1 : 0);
+        }, { signal });
+
+        canvas.addEventListener("pointermove", (e) => {
+            mod._lb_pointer_move(e.offsetX, e.offsetY);
+        }, { signal });
+
+        const onPointerEnd = (e: PointerEvent): void => {
+            mod._lb_pointer_up(e.offsetX, e.offsetY);
+        };
+        canvas.addEventListener("pointerup", onPointerEnd, { signal });
+        canvas.addEventListener("pointercancel", onPointerEnd, { signal });
+
+        canvas.addEventListener("wheel", (e) => {
+            // Prevent page scroll while zooming the canvas.
+            e.preventDefault();
+            mod._lb_wheel(e.offsetX, e.offsetY, Math.exp(-e.deltaY * 0.0015));
+        }, { passive: false, signal });
+
+        canvas.addEventListener("dblclick", (e) => {
+            // WASM returns u32 as signed i32 in JS, so normalize with >>> 0 before checking 0xFFFFFFFF.
+            const node = mod._lb_double_click(e.offsetX, e.offsetY) >>> 0;
+            if (node === 0xFFFFFFFF) return;
+            const current = this._read_node_value(mod, node);
+            const next = window.prompt("Value", current);
+            if (next !== null) {
+                this._with_c_string(next, (ptr) => mod._lb_set_value(node, ptr));
+            }
+        }, { signal });
+
+        canvas.addEventListener("contextmenu", (e) => {
+            e.preventDefault();
+        }, { signal });
+
+        window.addEventListener("keydown", (e) => {
+            const target = e.target;
+            if (target instanceof HTMLElement) {
+                if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable) {
+                    return;
+                }
+            }
+            const modKey = e.ctrlKey || e.metaKey;
+            const key = e.key.toLowerCase();
+            if (e.key === "Delete" || e.key === "Backspace") {
+                e.preventDefault();
+                mod._lb_delete_selected();
+            } else if (modKey && key === "z" && !e.altKey) {
+                e.preventDefault();
+                if (e.shiftKey) mod._lb_redo();
+                else mod._lb_undo();
+            } else if (modKey && key === "y" && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                mod._lb_redo();
+            } else if (e.key === "Escape") {
+                e.preventDefault();
+                mod._lb_cancel();
+            }
+        }, { signal });
+    }
+
+    private _read_node_value(mod: LogicBlocksModule, node: number): string {
+        let cap = 256;
+        let ptr = mod._lb_alloc(cap);
+        try {
+            const len = mod._lb_node_value(node, ptr, cap) >>> 0;
+            if (len >= cap) {
+                mod._lb_free(ptr);
+                cap = len + 1;
+                ptr = mod._lb_alloc(cap);
+                mod._lb_node_value(node, ptr, cap);
+            }
+            return mod.UTF8ToString(ptr);
+        } finally {
+            mod._lb_free(ptr);
+        }
     }
 
     private async _load_and_start(canvas: HTMLCanvasElement): Promise<LogicBlocksModule> {
