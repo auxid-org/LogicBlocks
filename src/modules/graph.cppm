@@ -169,7 +169,8 @@ public:
     //   node outside the group, in member order then pin order; each keeps its type and direction,
     //   and is named "<member title>: <pin name>", or "<member title>" if the pin name is empty.
     //   If the boundary pins are the same as at the group's previous collapse, the previous proxy
-    //   node is restored instead of making a new one (so undo / redo keep stable ids).
+    //   node is restored instead of making a new one (so undo / redo keep stable ids); collapse
+    //   then sets its title to the current group title and its top-left as above.
     // expand(g) hides the proxy and brings the Collapsed members back to Live.
     // An edge is drawn through its visible ends: a pin of a Live node is visible as itself; a pin of
     // a Collapsed node as its group's proxy pin for it. A real edge whose ends are both Live is
@@ -179,11 +180,12 @@ public:
     //
     // Proxy nodes and proxy edges are view-only: connect() rejects their pins (GroupPin),
     // remove_node, remove_edge, restore_*, set_value and set_node_title return false for them, and
-    // they are never saved. move_node on a proxy moves it and every member of its group by the same
-    // delta. A removed member stays Removed through collapse and expand; restore_node of a member
+    // they are never saved. move_node on a proxy moves it and every member of its group (Removed
+    // ones included) by the same delta. A removed member stays Removed through collapse and expand; restore_node of a member
     // while its group is collapsed returns false. A group with no live member cannot collapse.
     // Counts (live_node_count, live_edge_count, error_node_count) count Live real records only:
-    // proxies and Collapsed records are not counted.
+    // proxies and Collapsed records are not counted. A proxy node or proxy edge is Live while shown
+    // and Removed while hidden (node_state / edge_state).
     auto add_group(Span<const NodeId> members, StringView title) -> au::ResultT<GroupId, GroupError>;
     auto collapse(GroupId group) -> bool; // false if invalid, dissolved, already collapsed, or no live member
     auto expand(GroupId group) -> bool;   // false if invalid, dissolved or not collapsed
@@ -211,7 +213,7 @@ public:
     [[nodiscard]] auto edge_state(EdgeId edge) const noexcept -> RecordState; // Removed for an invalid id
     [[nodiscard]] auto is_proxy_node(NodeId node) const noexcept -> bool;
     [[nodiscard]] auto is_proxy_edge(EdgeId edge) const noexcept -> bool;
-    // For a proxy pin, the member pin it stands for; for any other pin, the pin itself.
+    // For a proxy pin, the member pin it stands for; for any other pin (an invalid id too), the pin itself.
     [[nodiscard]] auto proxy_pin_source(PinId pin) const noexcept -> PinId;
 
     // --- Rendering ---
