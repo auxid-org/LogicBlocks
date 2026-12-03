@@ -8,6 +8,8 @@ add_library(LogicBlocks STATIC
     cpp/editor.cpp
     cpp/project.cpp
     cpp/workspace.cpp
+    cpp/lbp.cpp
+    cpp/lbg.cpp
     cpp/engine.cpp
     cpp/logicblocks.cpp
 )
@@ -23,6 +25,7 @@ target_sources(LogicBlocks
             modules/demo.cppm
             modules/history.cppm
             modules/editor.cppm
+            modules/lbp_format.cppm
             modules/project.cppm
             modules/workspace.cppm
             modules/engine.cppm

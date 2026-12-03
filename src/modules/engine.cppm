@@ -70,6 +70,11 @@ public:
     [[nodiscard]] auto node_value(NodeId node) const noexcept -> StringView;
     auto set_value(NodeId node, StringView text) -> bool;
 
+    // --- Persistence ---
+    auto save_project(Vec<u8> &out) -> void;
+    auto load_project(Span<const u8> bytes) -> u32;
+    auto import_lbg(Span<const u8> bytes, StringView name) -> u32;
+
     // --- Navigation ---
     auto open_graph(GraphId graph) -> bool;
     auto back() -> bool;
@@ -102,9 +107,9 @@ protected:
 private:
     Canvas2D m_canvas;
     Camera2D m_camera;
-    Project m_project;
-    Workspace m_workspace{m_project};
-    Editor m_editor{m_workspace.active_graph(), m_workspace.active_history(), m_project.library()};
+    memory::Box<Project> m_project;
+    memory::Box<Workspace> m_workspace;
+    memory::Box<Editor> m_editor;
     TextRunCache m_trc;
 
     Vec<GlyphQuad> m_glyphs;

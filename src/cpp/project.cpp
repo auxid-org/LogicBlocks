@@ -193,16 +193,17 @@ namespace lb
     return static_cast<u32>(m_graphs.size());
   }
 
-  auto Project::graph(GraphId id) noexcept -> Graph *
+  auto Project::graph(GraphId id) -> Graph *
   {
     if (id >= m_graphs.size())
       return nullptr;
+    ensure_loaded(id);
     return m_graphs[id].graph.get();
   }
 
   auto Project::graph(GraphId id) const noexcept -> const Graph *
   {
-    if (id >= m_graphs.size())
+    if (id >= m_graphs.size() || !m_graphs[id].loaded)
       return nullptr;
     return m_graphs[id].graph.get();
   }
@@ -353,6 +354,7 @@ namespace lb
       return au::fail(ProjectError::InvalidSymbol);
 
     FunctionEntry &entry = m_functions[fn];
+    ensure_loaded(graph);
     const StringView fn_name = entry.name;
     const NodeId node = add_function_node(*m_graphs[graph].graph, NodeKind::Call, fn, fn_name, entry.signature, x, y);
     entry.call_sites.push_back(CallSite{.graph = graph, .node = node});
@@ -367,7 +369,7 @@ namespace lb
 
     for (const CallSite &site : m_functions[fn].call_sites)
     {
-      if (m_graphs[site.graph].graph->is_node_live(site.node))
+      if (!m_graphs[site.graph].loaded || m_graphs[site.graph].graph->is_node_live(site.node))
         result.push_back(site);
     }
     return result;
@@ -385,6 +387,10 @@ namespace lb
       return au::fail(ProjectError::DuplicateName);
 
     FunctionEntry &entry = m_functions[fn];
+    ensure_loaded(entry.graph);
+    for (const CallSite &site : entry.call_sites)
+      ensure_loaded(site.graph);
+
     entry.name = String(name);
     m_graphs[entry.graph].name = String(name);
     m_graphs[entry.graph].graph->set_node_title(entry.entry, name);
@@ -409,6 +415,22 @@ namespace lb
 
     for (GraphId gid = 0u; gid < static_cast<GraphId>(m_graphs.size()); ++gid)
     {
+      bool touches_graph = (gid == fn_entry.graph);
+      if (!touches_graph)
+      {
+        for (const CallSite &site : fn_entry.call_sites)
+        {
+          if (site.graph == gid)
+          {
+            touches_graph = true;
+            break;
+          }
+        }
+      }
+      if (!touches_graph)
+        continue;
+
+      ensure_loaded(gid);
       Graph &g = *m_graphs[gid].graph;
       Vec<AffectedNode> affected;
 
