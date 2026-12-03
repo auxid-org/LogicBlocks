@@ -32,9 +32,30 @@ export interface LogicBlocksModule {
     _lb_cancel(): void;
     _lb_node_value(node: number, outPtr: number, cap: number): number;
     _lb_set_value(node: number, textPtr: number): number;
+    _lb_graph_count(): number;
+    _lb_graph_name(id: number, outPtr: number, cap: number): number;
+    _lb_graph_kind(id: number): number;
+    _lb_active_graph(): number;
+    _lb_open_graph(id: number): number;
+    _lb_back(): number;
+    _lb_forward(): number;
+    _lb_can_back(): number;
+    _lb_can_forward(): number;
+    _lb_breadcrumb(outPtr: number, cap: number): number;
+    _lb_usage_count(): number;
+    _lb_usage_label(i: number, outPtr: number, cap: number): number;
+    _lb_open_usage(i: number): number;
+    _lb_ui_version(): number;
+    HEAPU32: Uint32Array;
     lengthBytesUTF8(text: string): number;
     stringToUTF8(text: string, ptr: number, maxBytes: number): void;
     UTF8ToString(ptr: number): string;
+}
+
+export interface GraphInfo {
+    id: number;
+    name: string;
+    isFunction: boolean;
 }
 
 interface FramebufferSize {
@@ -92,6 +113,88 @@ export class LogicBlocks {
         this._observer = null;
         this._inputAbort?.abort();
         this._inputAbort = null;
+    }
+
+    graphs(): GraphInfo[] {
+        const mod = this._mod;
+        if (!mod) return [];
+        const count = mod._lb_graph_count() >>> 0;
+        const list: GraphInfo[] = [];
+        for (let id = 0; id < count; id++) {
+            const name = this._read_string(mod, (ptr, cap) => mod._lb_graph_name(id, ptr, cap));
+            const isFunction = (mod._lb_graph_kind(id) >>> 0) === 1;
+            list.push({ id, name, isFunction });
+        }
+        return list;
+    }
+
+    activeGraph(): number {
+        return this._mod ? (this._mod._lb_active_graph() >>> 0) : 0xFFFFFFFF;
+    }
+
+    breadcrumb(): number[] {
+        const mod = this._mod;
+        if (!mod) return [];
+        let cap = 16;
+        let ptr = mod._lb_alloc(cap * 4);
+        try {
+            let count = mod._lb_breadcrumb(ptr, cap) >>> 0;
+            if (count === 0) return [];
+            if (count > cap) {
+                mod._lb_free(ptr);
+                cap = count;
+                ptr = mod._lb_alloc(cap * 4);
+                count = mod._lb_breadcrumb(ptr, cap) >>> 0;
+            }
+            const n = Math.min(count, cap);
+            const base = ptr >>> 2;
+            const out: number[] = [];
+            for (let i = 0; i < n; i++) {
+                out.push((mod.HEAPU32[base + i] ?? 0) >>> 0);
+            }
+            return out;
+        } finally {
+            mod._lb_free(ptr);
+        }
+    }
+
+    openGraph(id: number): boolean {
+        return this._mod ? (this._mod._lb_open_graph(id) >>> 0) !== 0 : false;
+    }
+
+    back(): boolean {
+        return this._mod ? (this._mod._lb_back() >>> 0) !== 0 : false;
+    }
+
+    forward(): boolean {
+        return this._mod ? (this._mod._lb_forward() >>> 0) !== 0 : false;
+    }
+
+    canBack(): boolean {
+        return this._mod ? (this._mod._lb_can_back() >>> 0) !== 0 : false;
+    }
+
+    canForward(): boolean {
+        return this._mod ? (this._mod._lb_can_forward() >>> 0) !== 0 : false;
+    }
+
+    usages(): string[] {
+        const mod = this._mod;
+        if (!mod) return [];
+        const count = mod._lb_usage_count() >>> 0;
+        const list: string[] = [];
+        for (let i = 0; i < count; i++) {
+            list.push(this._read_string(mod, (ptr, cap) => mod._lb_usage_label(i, ptr, cap)));
+        }
+        return list;
+    }
+
+    openUsage(i: number): boolean {
+        return this._mod ? (this._mod._lb_open_usage(i) >>> 0) !== 0 : false;
+    }
+
+    uiVersion(): number {
+        return this._mod ? (this._mod._lb_ui_version() >>> 0) : 0;
     }
 
     private _attach_input(canvas: HTMLCanvasElement, mod: LogicBlocksModule): void {
@@ -160,25 +263,35 @@ export class LogicBlocks {
             } else if (e.key === "Escape") {
                 e.preventDefault();
                 mod._lb_cancel();
+            } else if (e.altKey && !modKey && !e.shiftKey && e.key === "ArrowLeft") {
+                e.preventDefault();
+                mod._lb_back();
+            } else if (e.altKey && !modKey && !e.shiftKey && e.key === "ArrowRight") {
+                e.preventDefault();
+                mod._lb_forward();
             }
         }, { signal });
     }
 
-    private _read_node_value(mod: LogicBlocksModule, node: number): string {
+    private _read_string(mod: LogicBlocksModule, fn: (ptr: number, cap: number) => number): string {
         let cap = 256;
         let ptr = mod._lb_alloc(cap);
         try {
-            const len = mod._lb_node_value(node, ptr, cap) >>> 0;
+            const len = fn(ptr, cap) >>> 0;
             if (len >= cap) {
                 mod._lb_free(ptr);
                 cap = len + 1;
                 ptr = mod._lb_alloc(cap);
-                mod._lb_node_value(node, ptr, cap);
+                fn(ptr, cap);
             }
             return mod.UTF8ToString(ptr);
         } finally {
             mod._lb_free(ptr);
         }
+    }
+
+    private _read_node_value(mod: LogicBlocksModule, node: number): string {
+        return this._read_string(mod, (ptr, cap) => mod._lb_node_value(node, ptr, cap));
     }
 
     private async _load_and_start(canvas: HTMLCanvasElement): Promise<LogicBlocksModule> {
