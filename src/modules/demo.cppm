@@ -12,6 +12,7 @@ export module logicblocks.demo;
 import logicblocks.types;
 import logicblocks.node_library;
 import logicblocks.graph;
+import logicblocks.project;
 
 export namespace lb
 {
@@ -67,4 +68,26 @@ export namespace lb
   // nothing. Returns the number of nodes added.
   auto build_demo_graph(Graph &graph, const NodeLibrary &library, const DemoLayout &layout)
       -> au::ResultT<u32, DemoError>;
+
+  // Fills a fresh project: first build_demo_graph() on the main graph (so the tiles keep node ids
+  // from 0), then two functions that show navigation between graphs, then the Main nodes below. GraphNotEmpty if the main graph has nodes or the project already
+  // has functions (checked first); otherwise the errors of build_demo_graph. Returns the number of
+  // nodes added to all graphs, Entry and Return nodes included.
+  //
+  // "Describe" (index: integer) -> (text: string). Its graph, besides Entry (0, 0) and Return:
+  //   Cast (240, 100), String Value "item " (240, 300), Concat Strings (480, 160).
+  //   Edges: Entry "index" -> Cast in 0; String Value out 0 -> Concat in 0 (A);
+  //   Cast out 3 (String) -> Concat in 1 (B); Concat out 0 -> Return "text". Entry exec -> Return
+  //   exec stays.
+  // "Count Up" (first: integer, last: integer) -> (). Its graph, besides Entry and Return:
+  //   For Loop (260, 0), Integer Value "1" (0, 200), a call to Describe (520, 120).
+  //   The Entry exec -> Return exec edge is removed; then Entry exec -> For Loop in 0,
+  //   Entry "first" -> For Loop in 1, Entry "last" -> For Loop in 2, Integer Value -> For Loop in 3,
+  //   For Loop out 0 (Loop Body) -> Describe call exec in, For Loop out 1 (Index) -> Describe
+  //   "index", For Loop out 2 (Completed) -> Return exec.
+  // Main, left of the tiles: Integer Value "0" (-700, 0), Integer Value "9" (-700, 110) and a call to
+  //   Count Up (-440, 0), with the values wired to "first" and "last".
+  // Describe is added first, then Count Up, so on a project with no extra graphs they get
+  // SymbolId 0 / GraphId 1 and SymbolId 1 / GraphId 2.
+  auto build_demo_project(Project &project, const DemoLayout &layout) -> au::ResultT<u32, DemoError>;
 } // namespace lb

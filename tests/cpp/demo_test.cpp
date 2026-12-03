@@ -80,6 +80,33 @@ namespace
       {3u, 0u, 7u, 1u},
   };
 
+  auto has_live_edge(const Graph &g, PinId src, PinId dst) -> bool
+  {
+    Vec<EdgeId> edges;
+    g.pin_edges(src, edges);
+    for (EdgeId e : edges)
+    {
+      if (g.is_edge_live(e) && g.edge_source(e) == src && g.edge_target(e) == dst)
+        return true;
+    }
+    return false;
+  }
+
+  auto find_live_node(const Graph &g, StringView title, f32 x, f32 y) -> NodeId
+  {
+    for (NodeId n = 0u; n < g.node_count(); ++n)
+    {
+      if (!g.is_node_live(n) || g.node_title(n) != title)
+        continue;
+      const Aabb2D r = g.node_rect(n);
+      const f32 dx = r.min_x - x;
+      const f32 dy = r.min_y - y;
+      if (dx >= -0.001f && dx <= 0.001f && dy >= -0.001f && dy <= 0.001f)
+        return n;
+    }
+    return INVALID_INDEX;
+  }
+
   struct DemoBlock final : test::Block
   {
     [[nodiscard]] auto get_name() const -> const char * override
@@ -103,6 +130,11 @@ namespace
       add_test("error_tiles", [this] { return error_tiles(); });
       add_test("default_layout", [this] { return default_layout(); });
       add_test("deterministic", [this] { return deterministic(); });
+      add_test("project_counts_and_functions", [this] { return project_counts_and_functions(); });
+      add_test("project_describe_graph", [this] { return project_describe_graph(); });
+      add_test("project_count_up_graph", [this] { return project_count_up_graph(); });
+      add_test("project_main_graph", [this] { return project_main_graph(); });
+      add_test("project_errors", [this] { return project_errors(); });
     }
 
     auto empty_library() -> bool
@@ -427,6 +459,202 @@ namespace
           return false;
       }
       return true;
+    }
+
+    auto project_counts_and_functions() -> bool
+    {
+      Project p;
+      auto res = build_demo_project(p, DemoLayout{1u, 1u});
+      if (!check(res.is_ok(), "build_demo_project {1, 1} succeeds"))
+        return false;
+
+      constexpr u32 expected_total = 9u + 3u + 5u + 5u;
+      if (!check_eq(res.unwrap(), expected_total, "returns 22 total nodes") ||
+          !check_eq(p.function_count(), 2u, "function_count == 2") ||
+          !check_eq(p.graph_count(), 3u, "graph_count == 3"))
+        return false;
+
+      const SymbolId fn_describe = p.find_function("Describe");
+      const SymbolId fn_count_up = p.find_function("Count Up");
+      if (!check_eq(fn_describe, 0u, "Describe has SymbolId 0") ||
+          !check_eq(p.function_graph(fn_describe), 1u, "Describe has GraphId 1") ||
+          !check_eq(fn_count_up, 1u, "Count Up has SymbolId 1") ||
+          !check_eq(p.function_graph(fn_count_up), 2u, "Count Up has GraphId 2"))
+        return false;
+
+      const Graph *g_main = p.graph(MAIN_GRAPH);
+      const Graph *g_desc = p.graph(1u);
+      const Graph *g_cu = p.graph(2u);
+      return check(g_main != nullptr && g_desc != nullptr && g_cu != nullptr, "all 3 graphs exist") &&
+             check_eq(g_main->node_count(), 12u, "Main has 9 tile + 3 extra nodes") &&
+             check_eq(g_desc->node_count(), 5u, "Describe has 5 nodes") &&
+             check_eq(g_cu->node_count(), 5u, "Count Up has 5 nodes");
+    }
+
+    auto project_describe_graph() -> bool
+    {
+      Project p;
+      auto res = build_demo_project(p, DemoLayout{1u, 1u});
+      if (!check(res.is_ok(), "build_demo_project {1, 1} succeeds"))
+        return false;
+
+      const SymbolId fn_desc = p.find_function("Describe");
+      const Graph *g = p.graph(p.function_graph(fn_desc));
+      if (!check(g != nullptr, "Describe graph exists"))
+        return false;
+
+      const NodeId entry = p.function_entry(fn_desc);
+      const NodeId ret = p.function_return(fn_desc);
+      const NodeId n_cast = find_live_node(*g, "Cast", 240.0f, 100.0f);
+      const NodeId n_str = find_live_node(*g, "String Value", 240.0f, 300.0f);
+      const NodeId n_concat = find_live_node(*g, "Concat Strings", 480.0f, 160.0f);
+
+      if (!check_neq(n_cast, INVALID_INDEX, "Cast at (240, 100)") ||
+          !check_neq(n_str, INVALID_INDEX, "String Value at (240, 300)") ||
+          !check_neq(n_concat, INVALID_INDEX, "Concat Strings at (480, 160)") ||
+          !check_eq(g->node_value(n_str), "item ", "String Value is \"item \"") ||
+          !check_eq(g->live_edge_count(), 5u, "Describe has 5 live edges"))
+        return false;
+
+      return check(has_live_edge(*g, g->node_output(entry, 0u), g->node_input(ret, 0u)),
+                   "Entry exec -> Return exec") &&
+             check(has_live_edge(*g, g->node_output(entry, 1u), g->node_input(n_cast, 0u)),
+                   "Entry index -> Cast in 0") &&
+             check(has_live_edge(*g, g->node_output(n_str, 0u), g->node_input(n_concat, 0u)),
+                   "String Value -> Concat A") &&
+             check(has_live_edge(*g, g->node_output(n_cast, 3u), g->node_input(n_concat, 1u)),
+                   "Cast String -> Concat B") &&
+             check(has_live_edge(*g, g->node_output(n_concat, 0u), g->node_input(ret, 1u)),
+                   "Concat Result -> Return text");
+    }
+
+    auto project_count_up_graph() -> bool
+    {
+      Project p;
+      auto res = build_demo_project(p, DemoLayout{1u, 1u});
+      if (!check(res.is_ok(), "build_demo_project {1, 1} succeeds"))
+        return false;
+
+      const SymbolId fn_desc = p.find_function("Describe");
+      const SymbolId fn_cu = p.find_function("Count Up");
+      const GraphId gid_cu = p.function_graph(fn_cu);
+      const Graph *g = p.graph(gid_cu);
+      if (!check(g != nullptr, "Count Up graph exists"))
+        return false;
+
+      const NodeId entry = p.function_entry(fn_cu);
+      const NodeId ret = p.function_return(fn_cu);
+      const NodeId n_loop = find_live_node(*g, "For Loop", 260.0f, 0.0f);
+      const NodeId n_step = find_live_node(*g, "Integer Value", 0.0f, 200.0f);
+      const NodeId n_call = find_live_node(*g, "Describe", 520.0f, 120.0f);
+
+      if (!check_neq(n_loop, INVALID_INDEX, "For Loop at (260, 0)") ||
+          !check_neq(n_step, INVALID_INDEX, "Integer Value at (0, 200)") ||
+          !check_eq(g->node_value(n_step), "1", "Integer Value is \"1\"") ||
+          !check_neq(n_call, INVALID_INDEX, "Describe call at (520, 120)") ||
+          !check(g->node_kind(n_call) == NodeKind::Call, "Describe node is Call") ||
+          !check_eq(g->node_symbol(n_call), fn_desc, "Describe call node_symbol == 0"))
+        return false;
+
+      const Vec<CallSite> desc_usages = p.find_usages(fn_desc);
+      if (!check_eq(static_cast<u32>(desc_usages.size()), 1u, "1 usage of Describe") ||
+          !check_eq(desc_usages[0].graph, gid_cu, "Describe usage in GraphId 2") ||
+          !check_eq(desc_usages[0].node, n_call, "Describe usage node matches n_call"))
+        return false;
+
+      return check_not(has_live_edge(*g, g->node_output(entry, 0u), g->node_input(ret, 0u)),
+                       "Entry exec -> Return exec removed") &&
+             check_eq(g->live_edge_count(), 7u, "Count Up has 7 live edges") &&
+             check(has_live_edge(*g, g->node_output(entry, 0u), g->node_input(n_loop, 0u)),
+                   "Entry exec -> For Loop in 0") &&
+             check(has_live_edge(*g, g->node_output(entry, 1u), g->node_input(n_loop, 1u)),
+                   "Entry first -> For Loop in 1") &&
+             check(has_live_edge(*g, g->node_output(entry, 2u), g->node_input(n_loop, 2u)),
+                   "Entry last -> For Loop in 2") &&
+             check(has_live_edge(*g, g->node_output(n_step, 0u), g->node_input(n_loop, 3u)),
+                   "Integer Value -> For Loop in 3") &&
+             check(has_live_edge(*g, g->node_output(n_loop, 0u), g->node_input(n_call, 0u)),
+                   "For Loop Loop Body -> Describe exec in") &&
+             check(has_live_edge(*g, g->node_output(n_loop, 1u), g->node_input(n_call, 1u)),
+                   "For Loop Index -> Describe index") &&
+             check(has_live_edge(*g, g->node_output(n_loop, 2u), g->node_input(ret, 0u)),
+                   "For Loop Completed -> Return exec");
+    }
+
+    auto project_main_graph() -> bool
+    {
+      Project p;
+      auto res = build_demo_project(p, DemoLayout{1u, 1u});
+      if (!check(res.is_ok(), "build_demo_project {1, 1} succeeds"))
+        return false;
+
+      const Graph *g_main = p.graph(MAIN_GRAPH);
+      if (!check(g_main != nullptr, "Main graph exists") ||
+          !check_eq(g_main->node_count(), 12u, "Main has 12 nodes"))
+        return false;
+
+      // Tile nodes still occupy ids 0..8 (build_demo_graph runs first).
+      for (u32 k = 0u; k < DEMO_TILE_NODES; ++k)
+      {
+        const Aabb2D rect = g_main->node_rect(k);
+        if (!check_eq(g_main->node_title(k), TILE_NODES[k].title, "tile node id preserved") ||
+            !check_approx(rect.min_x, TILE_NODES[k].offset_x, "tile node min_x preserved") ||
+            !check_approx(rect.min_y, TILE_NODES[k].offset_y, "tile node min_y preserved"))
+          return false;
+      }
+
+      const SymbolId fn_cu = p.find_function("Count Up");
+      const NodeId n_first = find_live_node(*g_main, "Integer Value", -700.0f, 0.0f);
+      const NodeId n_last = find_live_node(*g_main, "Integer Value", -700.0f, 110.0f);
+      const NodeId n_call = find_live_node(*g_main, "Count Up", -440.0f, 0.0f);
+
+      if (!check_neq(n_first, INVALID_INDEX, "first value at (-700, 0)") ||
+          !check_neq(n_last, INVALID_INDEX, "last value at (-700, 110)") ||
+          !check_eq(g_main->node_value(n_first), "0", "first value is \"0\"") ||
+          !check_eq(g_main->node_value(n_last), "9", "last value is \"9\"") ||
+          !check_neq(n_call, INVALID_INDEX, "Count Up call at (-440, 0)") ||
+          !check(g_main->node_kind(n_call) == NodeKind::Call, "Count Up node is Call") ||
+          !check_eq(g_main->node_symbol(n_call), fn_cu, "Count Up call symbol matches"))
+        return false;
+
+      const Vec<CallSite> cu_usages = p.find_usages(fn_cu);
+      return check_eq(static_cast<u32>(cu_usages.size()), 1u, "1 usage of Count Up") &&
+             check_eq(cu_usages[0].graph, MAIN_GRAPH, "Count Up usage in MAIN_GRAPH") &&
+             check_eq(cu_usages[0].node, n_call, "Count Up usage node matches n_call") &&
+             check(has_live_edge(*g_main, g_main->node_output(n_first, 0u), g_main->node_input(n_call, 1u)),
+                   "first value wired to Count Up first") &&
+             check(has_live_edge(*g_main, g_main->node_output(n_last, 0u), g_main->node_input(n_call, 2u)),
+                   "last value wired to Count Up last");
+    }
+
+    auto project_errors() -> bool
+    {
+      // Main already has a node.
+      Project p_node;
+      auto r_inst =
+          p_node.graph(MAIN_GRAPH)->instantiate(p_node.library(), p_node.library().find("Integer Value"), 0.0f, 0.0f);
+      if (!check(r_inst.is_ok(), "instantiate node in Main"))
+        return false;
+
+      auto r_err1 = build_demo_project(p_node, DemoLayout{1u, 1u});
+      if (!check(r_err1.is_err() && r_err1.unwrap_err() == DemoError::GraphNotEmpty,
+                 "GraphNotEmpty when Main has a node") ||
+          !check_eq(p_node.graph_count(), 1u, "graph_count unchanged on Main non-empty") ||
+          !check_eq(p_node.function_count(), 0u, "function_count unchanged on Main non-empty") ||
+          !check_eq(p_node.graph(MAIN_GRAPH)->node_count(), 1u, "Main node_count unchanged"))
+        return false;
+
+      // Main is empty, but a function already exists.
+      Project p_fn;
+      if (!check(p_fn.add_function("Existing", Signature{}).is_ok(), "add existing function"))
+        return false;
+
+      auto r_err2 = build_demo_project(p_fn, DemoLayout{1u, 1u});
+      return check(r_err2.is_err() && r_err2.unwrap_err() == DemoError::GraphNotEmpty,
+                   "GraphNotEmpty when a function already exists") &&
+             check_eq(p_fn.graph_count(), 2u, "graph_count unchanged when function exists") &&
+             check_eq(p_fn.function_count(), 1u, "function_count unchanged when function exists") &&
+             check_eq(p_fn.graph(MAIN_GRAPH)->node_count(), 0u, "Main remains empty when function exists");
     }
   };
 

@@ -43,6 +43,19 @@ namespace
     if (!g_engine->on_frame())
       emscripten_cancel_main_loop();
   }
+
+  auto copy_string_view(StringView sv, u8 *out, u32 cap) -> u32
+  {
+    const u32 len = static_cast<u32>(sv.size());
+    if (out && cap > 0u)
+    {
+      const u32 copy_len = (len < cap - 1u) ? len : (cap - 1u);
+      if (copy_len > 0u)
+        std::memcpy(out, sv.data(), copy_len);
+      out[copy_len] = 0u;
+    }
+    return len;
+  }
 } // namespace
 
 extern "C"
@@ -116,16 +129,7 @@ extern "C"
   {
     if (!g_engine)
       return 0u;
-    const StringView val = g_engine->node_value(node);
-    const u32 len = static_cast<u32>(val.size());
-    if (out && cap > 0u)
-    {
-      const u32 copy_len = (len < cap - 1u) ? len : (cap - 1u);
-      if (copy_len > 0u)
-        std::memcpy(out, val.data(), copy_len);
-      out[copy_len] = 0u;
-    }
-    return len;
+    return copy_string_view(g_engine->node_value(node), out, cap);
   }
 
   EMSCRIPTEN_KEEPALIVE auto lb_set_value(u32 node, const char *text) -> u32
@@ -134,6 +138,98 @@ extern "C"
       return 0u;
     const StringView sv = text;
     return g_engine->set_value(node, sv) ? 1u : 0u;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_graph_count() -> u32
+  {
+    return g_engine ? g_engine->graph_count() : 0u;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_graph_name(u32 id, u8 *out, u32 cap) -> u32
+  {
+    if (!g_engine)
+      return 0u;
+    return copy_string_view(g_engine->graph_name(id), out, cap);
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_graph_kind(u32 id) -> u32
+  {
+    return g_engine ? static_cast<u32>(g_engine->graph_kind(id)) : 0u;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_active_graph() -> u32
+  {
+    return g_engine ? g_engine->active_graph() : INVALID_GRAPH;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_open_graph(u32 id) -> u32
+  {
+    return (g_engine && g_engine->open_graph(id)) ? 1u : 0u;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_back() -> u32
+  {
+    return (g_engine && g_engine->back()) ? 1u : 0u;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_forward() -> u32
+  {
+    return (g_engine && g_engine->forward()) ? 1u : 0u;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_can_back() -> u32
+  {
+    return (g_engine && g_engine->can_back()) ? 1u : 0u;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_can_forward() -> u32
+  {
+    return (g_engine && g_engine->can_forward()) ? 1u : 0u;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_breadcrumb(u32 *out, u32 cap) -> u32
+  {
+    if (!g_engine)
+      return 0u;
+    const Span<const GraphId> crumb = g_engine->breadcrumb();
+    const u32 count = static_cast<u32>(crumb.size());
+    if (out && cap > 0u)
+    {
+      const u32 write_count = (count < cap) ? count : cap;
+      for (u32 i = 0u; i < write_count; ++i)
+        out[i] = crumb[i];
+    }
+    return count;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_usage_count() -> u32
+  {
+    return g_engine ? static_cast<u32>(g_engine->usages().size()) : 0u;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_usage_label(u32 i, u8 *out, u32 cap) -> u32
+  {
+    if (!g_engine)
+      return 0u;
+    const Span<const CallSite> usages = g_engine->usages();
+    if (i >= usages.size())
+      return copy_string_view({}, out, cap);
+    const CallSite site = usages[i];
+    String label(g_engine->graph_name(site.graph));
+    label.append(" / ");
+    label.append(g_engine->node_title(site.graph, site.node));
+    const StringView sv = label;
+    return copy_string_view(sv, out, cap);
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_open_usage(u32 i) -> u32
+  {
+    return (g_engine && g_engine->open_usage(i)) ? 1u : 0u;
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_ui_version() -> u32
+  {
+    return g_engine ? g_engine->ui_version() : 0u;
   }
 
   // [status, lod, zoom * 1000, visible cards, glyphs, clusters, selected, cards, pending, text cache hits]

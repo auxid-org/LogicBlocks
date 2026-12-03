@@ -16,6 +16,8 @@ import logicblocks.graph;
 import logicblocks.demo;
 import logicblocks.history;
 import logicblocks.editor;
+import logicblocks.project;
+import logicblocks.workspace;
 
 using namespace au;
 
@@ -57,8 +59,8 @@ public:
     auto pointer_up(f32 sx, f32 sy) -> void;
     auto wheel(f32 sx, f32 sy, f32 factor) -> void;
 
-    // Double-clicking a node with an editable value returns its NodeId; double-clicking empty
-    // space adds the next built-in template centred on the point and returns INVALID_INDEX.
+    // Double-clicking a value node returns its NodeId; a Call node enters its function;
+    // Entry/Return populates usages; empty space adds the next built-in template and returns INVALID_INDEX.
     auto double_click(f32 sx, f32 sy) -> NodeId;
     auto delete_selected() -> void;
     auto undo() -> bool;
@@ -67,6 +69,23 @@ public:
 
     [[nodiscard]] auto node_value(NodeId node) const noexcept -> StringView;
     auto set_value(NodeId node, StringView text) -> bool;
+
+    // --- Navigation ---
+    auto open_graph(GraphId graph) -> bool;
+    auto back() -> bool;
+    auto forward() -> bool;
+    auto open_usage(u32 index) -> bool;
+
+    [[nodiscard]] auto graph_count() const noexcept -> u32;
+    [[nodiscard]] auto graph_name(GraphId graph) const noexcept -> StringView;
+    [[nodiscard]] auto graph_kind(GraphId graph) const noexcept -> GraphKind;
+    [[nodiscard]] auto active_graph() const noexcept -> GraphId;
+    [[nodiscard]] auto can_back() const noexcept -> bool;
+    [[nodiscard]] auto can_forward() const noexcept -> bool;
+    [[nodiscard]] auto breadcrumb() const noexcept -> Span<const GraphId>;
+    [[nodiscard]] auto usages() const noexcept -> Span<const CallSite>;
+    [[nodiscard]] auto node_title(GraphId graph, NodeId node) const noexcept -> StringView;
+    [[nodiscard]] auto ui_version() const noexcept -> u32;
 
     [[nodiscard]] auto stats() const -> EngineStats;
 
@@ -83,16 +102,15 @@ protected:
 private:
     Canvas2D m_canvas;
     Camera2D m_camera;
-    TypeRegistry m_types;
-    NodeLibrary m_library;
-    Graph m_graph{m_types};
-    History m_history;
-    Editor m_editor{m_graph, m_history, m_library};
+    Project m_project;
+    Workspace m_workspace{m_project};
+    Editor m_editor{m_workspace.active_graph(), m_workspace.active_history(), m_project.library()};
     TextRunCache m_trc;
 
     Vec<GlyphQuad> m_glyphs;
     Vec<Cluster2D> m_clusters;
     Vec<u32> m_visible;
+    Vec<CallSite> m_usages;
 
     bool m_panning = false;
 
@@ -103,8 +121,11 @@ private:
     u64 m_generation = 1;
     u32 m_last_clicked = INVALID_INDEX; // survives the selection clear of a double-click's first press
     u32 m_next_template = 0u;
+    u32 m_usages_version = 0u;
 
 private:
+    auto save_camera_view() -> void;
+    auto on_navigated() -> void;
     auto add_node_at(f32 wx, f32 wy) -> void;
     auto emit_labels(NodeId node) -> void;
   };
