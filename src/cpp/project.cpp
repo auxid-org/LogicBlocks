@@ -193,7 +193,7 @@ namespace lb
     return static_cast<u32>(m_graphs.size());
   }
 
-  auto Project::graph(GraphId id) noexcept -> Graph *
+  auto Project::graph(GraphId id) -> Graph *
   {
     if (id >= m_graphs.size())
       return nullptr;

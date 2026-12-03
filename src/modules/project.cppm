@@ -62,6 +62,48 @@ export namespace lb
     u32 edges_dropped = 0;  // edges whose pin is gone or no longer accepts the other end
   };
 
+  // Why load() rejected a .lbp file (format: logicblocks.lbp_format). Checks run in this order.
+  enum class LoadError : u8
+  {
+    TooSmall,           // shorter than LbpHeader
+    BadMagic,           // not "LBP1"
+    UnsupportedVersion, // version_major != LBP_VERSION_MAJOR
+    SizeMismatch,       // header file_size != buffer size
+    BadDirectory,       // section_count, directory bounds or hash, a fourcc, the order, or a section out of bounds
+    BadHash,            // a section's or a graph block's hash does not match
+    BadStrings,         // STRS: counts exceed the section, ends decrease or run past the data, string 0 not ""
+    BadTypes,           // TYPE: bad string index, type 0 not "exec" or type 1 not "any", a duplicate name
+    BadGraphs,          // GRPH or GBLK: bad counts, kinds, names (empty or duplicate), symbols, block bounds,
+                        // or node / pin / edge content (string index, type id, kind, value type, pin
+                        // count sum, MAX_PINS_PER_SIDE, an edge that Graph::connect would reject)
+    BadFunctions,       // FUNC: bad string or type index, a graph that is not that function's graph,
+                        // an entry / return / call site that is not that function's Entry / Return / Call node
+  };
+
+  // Why import_lbg() rejected a .lbg file (the single-graph LBG1 format of earlier LogicBlocks builds).
+  enum class LbgError : u8
+  {
+    TooSmall,           // shorter than the 64-byte header
+    BadMagic,           // not "LBG1"
+    UnsupportedVersion, // version_major != 1
+    BadDirectory,       // chunk count 0 or > 64, or the directory / a chunk out of bounds
+    BadHash,            // payload hash mismatch
+    MissingChunk,       // TYPE, STRP, NODE, PINS or EDGE missing
+    BadChunk,           // unknown codec, LZ4 data that does not decode to raw_bytes, or a size that does
+                        // not match the header counts
+    BadContent,         // a string slice out of bounds, a type, pin or node index out of range, or more
+                        // than MAX_PINS_PER_SIDE pins on a side
+    DuplicateName,      // a graph with the requested name exists (or the name is empty)
+  };
+
+  struct LbgImport
+  {
+    GraphId graph = INVALID_GRAPH;
+    u32 nodes = 0;
+    u32 edges = 0;         // edges connected
+    u32 edges_dropped = 0; // edges Graph::connect rejected
+  };
+
   inline constexpr GraphId MAIN_GRAPH = 0u;
   inline constexpr f32 RETURN_NODE_OFFSET_X = 600.0f;
   inline constexpr u32 CALL_HEADER_RGBA = 0xFF2E6BD9u;   // ABGR packed like pack_rgba8
@@ -82,6 +124,11 @@ export namespace lb
   // None of these nodes has a template (node_template() is INVALID_TEMPLATE).
   //
   // The project is not copyable or movable: its graphs point at its TypeRegistry.
+  //
+  // A project read with load(lazy = true) may hold graphs that are still encoded. Every member
+  // that reads or changes a graph's nodes (graph(), add_call, rename_function, set_signature,
+  // save, to_text) decodes the graphs it needs first; the ones that only use the function table
+  // (function_entry, find_usages, ...) do not.
   class Project
   {
 public:
@@ -94,7 +141,9 @@ public:
 
     // --- Graphs ---
     [[nodiscard]] auto graph_count() const noexcept -> u32;
-    [[nodiscard]] auto graph(GraphId id) noexcept -> Graph *; // nullptr for an invalid id
+    // nullptr for an invalid id. Decodes a lazily loaded graph on first use.
+    [[nodiscard]] auto graph(GraphId id) -> Graph *;
+    // nullptr for an invalid id or a graph that is still encoded (see is_graph_loaded).
     [[nodiscard]] auto graph(GraphId id) const noexcept -> const Graph *;
     [[nodiscard]] auto graph_name(GraphId id) const noexcept -> StringView;            // empty if invalid
     [[nodiscard]] auto graph_kind(GraphId id) const noexcept -> GraphKind;             // Main if invalid
@@ -146,6 +195,53 @@ public:
     // caller's to clear (see SignatureChange::graphs).
     auto set_signature(SymbolId fn, const Signature &signature) -> au::ResultT<SignatureChange, ProjectError>;
 
+    // --- Persistence ---
+    // Replaces `out` with the project as a .lbp file (see logicblocks.lbp_format), loading any
+    // pending graph first. Only live nodes and edges are written, renumbered densely in order.
+    auto save(Vec<u8> &out) -> void;
+
+    // Reads a .lbp file into a new project. The whole file is validated first (LoadError lists the
+    // checks), so a graph decoded later cannot fail. With `lazy`, graphs other than MAIN_GRAPH keep
+    // their encoded block and are decoded on first use (see graph()); otherwise all are decoded
+    // now. Each decoded graph's scene is finalized. Undo histories, views and selection start empty.
+    static auto load(Span<const u8> bytes, bool lazy = true) -> au::ResultT<au::memory::Box<Project>, LoadError>;
+
+    // False while a lazily loaded graph is still encoded (and for an invalid id).
+    [[nodiscard]] auto is_graph_loaded(GraphId id) const noexcept -> bool;
+
+    // Adds the graph of a .lbg file as a new Main-kind graph named `graph_name`. LBG pin types map
+    // by name: an exec type to EXEC_TYPE, an "any" type to ANY_TYPE, any other name is added to the
+    // TypeRegistry with the file's colour (an existing type keeps its colour). Each node becomes a
+    // Builtin node without a template (title = node name, the file's header colour, position,
+    // value type and value, pins in file order); each edge is connected with Graph::connect, and
+    // rejected ones are counted as dropped. Nothing is added on error.
+    auto import_lbg(Span<const u8> bytes, StringView graph_name) -> au::ResultT<LbgImport, LbgError>;
+
+    // The project as text, for debugging and test expectations (what lbp-dump prints). Loads any
+    // pending graph. Ids are the dense ids save() writes, so to_text() of a project equals
+    // to_text() of the project saved and loaded again. One item per line, "\n" after each line,
+    // two spaces of indent per level, strings in double quotes with \\ \" \n and \xHH (other
+    // bytes < 0x20) escaped, numbers in decimal, floats as printf "%g", rgba as 8 uppercase hex
+    // digits of the u32:
+    //   types <count>
+    //     <id> "<name>" <rgba>
+    //   functions <count>
+    //     <id> "<name>" graph <graph> entry <node> return <node>
+    //       in "<name>" <type id>          one per input, then
+    //       out "<name>" <type id>         one per output, then
+    //       call <graph> <node>            one per live call site, in find_usages() order
+    //   graphs <count>
+    //     <id> "<name>" main
+    //     <id> "<name>" function <symbol>
+    //       node <id> <builtin|call|entry|return> "<title>" <x> <y> <header rgba>
+    //         template "<name>"            only if it has a template
+    //         symbol <id>                  only if it has one
+    //         value <boolean|integer|float|string> "<text>" [error]   only if it has a value type
+    //         pin <id> <in|out> "<name>" <type id>   one per pin, in node pin order
+    //       edge <id> <source pin> <target pin>
+    // where each graph lists all its nodes first (pins under their node), then its edges.
+    [[nodiscard]] auto to_text() -> String;
+
     ~Project() = default;
     Project(const Project &) = delete;
     Project &operator=(const Project &) = delete;
@@ -159,7 +255,12 @@ private:
       GraphKind kind = GraphKind::Main;
       SymbolId symbol = INVALID_SYMBOL;
       au::memory::Box<Graph> graph; // boxed so Graph pointers stay valid as m_graphs grows
+      Vec<u8> pending;              // a lazily loaded graph's GBLK block, empty once decoded
+      bool loaded = true;
     };
+
+    // Decodes a pending graph's block into its Graph (implemented with the .lbp reader).
+    auto ensure_loaded(GraphId id) -> void;
 
     struct FunctionEntry
     {
@@ -175,5 +276,6 @@ private:
     NodeLibrary m_library;
     Vec<GraphEntry> m_graphs;
     Vec<FunctionEntry> m_functions;
+    Vec<String> m_load_strings; // the STRS table of a lazily loaded file, kept for pending graphs
   };
 } // namespace lb

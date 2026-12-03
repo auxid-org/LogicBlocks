@@ -17,6 +17,7 @@ export import logicblocks.graph;
 export import logicblocks.demo;
 export import logicblocks.history;
 export import logicblocks.editor;
+export import logicblocks.lbp_format;
 export import logicblocks.project;
 export import logicblocks.workspace;
 export import logicblocks.engine;
