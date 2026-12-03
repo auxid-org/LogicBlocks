@@ -299,6 +299,11 @@ namespace lb
     return valid;
   }
 
+  auto Graph::set_node_title(NodeId, StringView) -> bool
+  {
+    return false;
+  }
+
   auto Graph::node_count() const noexcept -> u32
   {
     return m_scene.card_count();
@@ -346,6 +351,16 @@ namespace lb
     if (node >= node_count())
       return INVALID_TEMPLATE;
     return m_node_template[node];
+  }
+
+  auto Graph::node_kind(NodeId) const noexcept -> NodeKind
+  {
+    return NodeKind::Builtin;
+  }
+
+  auto Graph::node_symbol(NodeId) const noexcept -> SymbolId
+  {
+    return INVALID_SYMBOL;
   }
 
   auto Graph::node_value_type(NodeId node) const noexcept -> ValueType
