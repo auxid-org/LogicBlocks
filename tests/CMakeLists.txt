@@ -18,6 +18,7 @@ set(SRC_FILES
     "cpp/keys_test.cpp"
     "cpp/folders_test.cpp"
     "cpp/read_only_test.cpp"
+    "cpp/host_templates_test.cpp"
 )
 
 add_executable(TestSuite ${SRC_FILES})

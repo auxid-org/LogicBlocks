@@ -222,6 +222,13 @@ namespace lb
     return m_library;
   }
 
+  auto Project::add_template(NodeTemplate tmpl) -> au::ResultT<TemplateId, LibraryError>
+  {
+    if (m_read_only)
+      return au::fail(LibraryError::ReadOnly);
+    return m_library.add(std::move(tmpl), m_types);
+  }
+
   auto Project::graph_count() const noexcept -> u32
   {
     return static_cast<u32>(m_graphs.size());

@@ -54,6 +54,8 @@ namespace
       return "BadKeys";
     case LoadError::BadFolders:
       return "BadFolders";
+    case LoadError::BadTemplates:
+      return "BadTemplates";
     }
     return "Unknown";
   }

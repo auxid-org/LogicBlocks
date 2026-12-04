@@ -47,8 +47,10 @@ import logicblocks.types;
 //          {u32 name, u32 kind (0 Main, 1 Function), u32 symbol, u32 node_count, u32 pin_count,
 //           u32 edge_count, u64 block_offset, u64 block_size, u64 block_hash}
 //          block_offset is relative to the start of the GBLK section's data.
-//   A node's template_name that the project's NodeLibrary does not have loads as no template
-//   (INVALID_TEMPLATE): files from other builds may have other libraries.
+//   A node's template_name is resolved against the project's NodeLibrary (the built-ins plus any
+//   host_templates passed to Project::load()); a name that is still missing loads as no template
+//   (INVALID_TEMPLATE, NodeStyle::Auto), since files from other builds or hosts may have other
+//   libraries.
 //   "GBLK" graph blocks, one per graph, each:
 //          node_count LbpNode, then pin_count LbpPin (each node's pins contiguous, in node order
 //          and pin order), then edge_count LbpEdge.

@@ -97,6 +97,7 @@ export namespace lb
                         // or bytes left over at the end
     BadFolders,         // FLDR: section size != 4 + 4 * graph_count, graph_count != GRPH count, a string
                         // index out of range, or an invalid folder path (checked last)
+    BadTemplates,       // a host template passed to load() fails NodeLibrary::add (checked after the file itself)
   };
 
   // Why import_lbg() rejected a .lbg file (the single-graph LBG1 format of earlier LogicBlocks builds).
@@ -132,7 +133,10 @@ export namespace lb
   inline constexpr u32 RETURN_HEADER_RGBA = 0xFF7E60D9u; // #D9607E
 
   // A LogicBlocks project: the types and node library shared by all its graphs, its function
-  // symbols, and the graphs themselves. Graph 0 is the main graph, named "Main".
+  // symbols, and the graphs themselves. Graph 0 is the main graph, named "Main". The library
+  // starts with the built-in templates (add_builtin_templates); hosts can add their own via
+  // add_template() or pass them to load() so saved nodes resolve by template name (and keep their
+  // NodeStyle). Adding a template does not change existing nodes.
   //
   // A function is a symbol plus a graph of kind Function with the same name. Its graph holds an
   // Entry node and a Return node:
@@ -153,8 +157,9 @@ export namespace lb
   //
   // Read-only mode (set_read_only(true)): marks every loaded graph read-only, marks graphs decoded
   // later from a lazy load read-only after decoding, and rejects project-level edits with
-  // ProjectError::ReadOnly (LbgError::ReadOnly for import_lbg(), false for bool mutators). save(),
-  // to_text(), load() (a new project starts writable), lazy decoding, and all queries keep working.
+  // ProjectError::ReadOnly (LibraryError::ReadOnly for add_template(), LbgError::ReadOnly for
+  // import_lbg(), false for bool mutators). save(), to_text(), load() (a new project starts
+  // writable), lazy decoding, and all queries keep working.
   class Project
   {
 public:
@@ -162,15 +167,19 @@ public:
     Project();
 
     // Sets read-only on every graph, also graphs decoded later from a lazy load, and rejects the
-    // project's own edits: ProjectError::ReadOnly for results (LbgError::ReadOnly for import_lbg),
-    // false for bools. save(), to_text(), load() (starts writable), lazy decoding, and all queries
-    // still work.
+    // project's own edits: ProjectError::ReadOnly for results (LibraryError::ReadOnly for
+    // add_template, LbgError::ReadOnly for import_lbg), false for bools. save(), to_text(), load()
+    // (starts writable), lazy decoding, and all queries still work.
     auto set_read_only(bool on) -> void;
     [[nodiscard]] auto is_read_only() const noexcept -> bool;
 
     [[nodiscard]] auto types() noexcept -> TypeRegistry &;
     [[nodiscard]] auto types() const noexcept -> const TypeRegistry &;
     [[nodiscard]] auto library() const noexcept -> const NodeLibrary &;
+    // Adds a template to this project's library (NodeLibrary::add rules and errors, checked against
+    // this project's types(); LibraryError::ReadOnly first while read-only). Existing nodes are
+    // not changed.
+    auto add_template(NodeTemplate tmpl) -> au::ResultT<TemplateId, LibraryError>;
 
     // --- Graphs ---
     [[nodiscard]] auto graph_count() const noexcept -> u32;
@@ -271,7 +280,14 @@ public:
     // is decoded, before its scene is finalized. Extensions (EXTN), graph keys (KEYS) and graph
     // folders (FLDR) are read eagerly even with `lazy`; a lazily loaded graph's node keys are
     // applied when that graph is decoded, before its scene is finalized.
-    static auto load(Span<const u8> bytes, bool lazy = true) -> au::ResultT<au::memory::Box<Project>, LoadError>;
+    // `host_templates` are added to the new project's library in order, after the built-ins and
+    // against the loaded TypeRegistry, before any graph is decoded (eagerly or lazily), so saved
+    // template names resolve to them and nodes get their template's NodeStyle. If any host template
+    // fails NodeLibrary::add (for example duplicating a built-in name), load() fails with
+    // LoadError::BadTemplates and returns nothing. Saved template names that are still unknown
+    // load as no template (INVALID_TEMPLATE, NodeStyle::Auto).
+    static auto load(Span<const u8> bytes, bool lazy = true, Span<const NodeTemplate> host_templates = {})
+        -> au::ResultT<au::memory::Box<Project>, LoadError>;
 
     // False while a lazily loaded graph is still encoded (and for an invalid id).
     [[nodiscard]] auto is_graph_loaded(GraphId id) const noexcept -> bool;

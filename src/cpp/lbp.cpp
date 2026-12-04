@@ -932,7 +932,8 @@ namespace lb
     AU_UNSAFE std::memcpy(out.data(), &hdr, sizeof(hdr));
   }
 
-  auto Project::load(Span<const u8> bytes, bool lazy) -> au::ResultT<au::memory::Box<Project>, LoadError>
+  auto Project::load(Span<const u8> bytes, bool lazy, Span<const NodeTemplate> host_templates)
+      -> au::ResultT<au::memory::Box<Project>, LoadError>
   {
     // 1. Header checks
     if (bytes.size() < sizeof(LbpHeader))
@@ -1672,6 +1673,12 @@ namespace lb
     {
       const StringView tname = parsed_types[i].name;
       (void)proj->m_types.add(tname, parsed_types[i].rgba);
+    }
+
+    for (const NodeTemplate &tmpl : host_templates)
+    {
+      if (proj->m_library.add(tmpl, proj->m_types).is_err())
+        return au::fail(LoadError::BadTemplates);
     }
 
     proj->m_graphs.clear();
