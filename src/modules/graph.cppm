@@ -46,7 +46,7 @@ export namespace lb
     Collapsed,
   };
 
-  inline constexpr u32 GROUP_HEADER_RGBA = 0xFF6B4A3Cu;
+  inline constexpr u32 GROUP_HEADER_RGBA = 0xFFE88C8Fu; // ABGR packed like pack_rgba8: #8F8CE8
 
   struct NodeDesc
   {
@@ -60,7 +60,14 @@ export namespace lb
     TemplateId template_id = INVALID_TEMPLATE; // recorded for the node; add_node does not look it up
     NodeKind kind = NodeKind::Builtin;          // recorded as given
     SymbolId symbol = INVALID_SYMBOL;           // the function a Call / Entry / Return node belongs to
+    NodeStyle style = NodeStyle::Auto;          // see resolve_node_style
   };
+
+  // The style a node gets: `style` unless it is Auto. Auto is Call, Entry, Return or Group for
+  // those kinds; for a Builtin node, Value if it has a value and no input pins, else Action if it
+  // has an exec pin, else Pure.
+  [[nodiscard]] auto resolve_node_style(NodeStyle style, NodeKind kind, ValueType value_type, bool has_inputs,
+                                        bool has_exec) noexcept -> NodeStyle;
 
   // One editable node graph: nodes with typed pins, joined by edges that run from an output pin to
   // an input pin. The graph owns an iavis::Scene2D holding exactly the records Canvas2D draws, and
@@ -71,13 +78,15 @@ export namespace lb
   //
   // Layout of a node at (x, y) with value type V and its pins in desc order:
   //   card:  (x, y, NODE_WIDTH, compute_node_height(inputs, outputs, V != None))
-  //   flags: CARD_FLAG_RECESSED_SLOT if V != None; CARD_FLAG_ERROR while its value is invalid
+  //   flags: CARD_FLAG_RECESSED_SLOT if V != None; CARD_FLAG_ERROR while its value is invalid;
+  //          the card shape of its resolved NodeStyle (with_card_shape)
   //   pin markers, contiguous from card.marker_start, one per pin in desc order. A pin's row is its
   //   index among the node's pins of the same direction:
   //     input:  (x + PIN_MARGIN_X,              y + NODE_HEADER_HEIGHT + (row + 0.5) * PIN_ROW_HEIGHT)
   //     output: (x + NODE_WIDTH - PIN_MARGIN_X, same y)
   //     rgba is the pin type's colour; marker_flags = pack_marker_flags(node, output, exec, has live edge)
-  //   edges: Bezier2D from the output pin's marker to the input pin's, coloured like the output pin.
+  //   edges: Bezier2D from the output pin's marker to the input pin's, coloured like the output pin,
+  //          with BEZIER_FLAG_RAIL when the pins are exec pins.
   class Graph
   {
 public:

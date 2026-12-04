@@ -13,6 +13,7 @@ set(SRC_FILES
     "cpp/lbg_test.cpp"
     "cpp/stress_test.cpp"
     "cpp/group_test.cpp"
+    "cpp/style_test.cpp"
 )
 
 add_executable(TestSuite ${SRC_FILES})
