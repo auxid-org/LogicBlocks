@@ -8,26 +8,26 @@ This file records which parts of LogicBlocks were written by people and which by
 
 | | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Gemini 4 Hydrogen + Claude Opus 5.5 | Claude Opus 5.5 + Gemini 4 Hydrogen | All AI |
 | --- | --- | --- | --- | --- | --- | --- |
-| Whole repository, 21,480 lines | **6.0%** | 7.9% | 0.0% | 11.0% | 75.1% | **94.0%** |
-| Library only, 7,780 lines | **1.7%** | 11.2% | 0.0% | 13.0% | 74.1% | **98.3%** |
-| AI commits | | 25 | 2 | 2 | 18 | 47 |
+| Whole repository, 22,020 lines | **5.9%** | 7.7% | 0.0% | 10.8% | 75.6% | **94.1%** |
+| Library only, 7,811 lines | **1.7%** | 11.1% | 0.0% | 12.9% | 74.3% | **98.3%** |
+| AI commits | | 25 | 2 | 2 | 19 | 48 |
 
 The first commit marked as AI is from 2026-12-03. Percentages are rounded and may not add up to exactly 100.
 
-These numbers follow moved and copied lines back to their source. Without that, AI is 94.6% of the repository instead of 94.0%.
+These numbers follow moved and copied lines back to their source. Without that, AI is 94.7% of the repository instead of 94.1%.
 
 ## By area
 
 | Area | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Gemini 4 Hydrogen + Claude Opus 5.5 | Claude Opus 5.5 + Gemini 4 Hydrogen | Files with no AI code commits |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Library | 7,780 | 135 (1.7%) | 868 (11.2%) | 0 (0.0%) | 1,010 (13.0%) | 5,767 (74.1%) | 0 of 27 |
+| Library | 7,811 | 135 (1.7%) | 864 (11.1%) | 0 (0.0%) | 1,010 (12.9%) | 5,802 (74.3%) | 0 of 27 |
 | WebAssembly entry | 291 | 75 (25.8%) | 51 (17.5%) | 0 (0.0%) | 0 (0.0%) | 165 (56.7%) | 0 of 1 |
 | Examples | 1,200 | 450 (37.5%) | 95 (7.9%) | 0 (0.0%) | 0 (0.0%) | 655 (54.6%) | 9 of 14 |
-| Tests | 10,897 | 126 (1.2%) | 199 (1.8%) | 0 (0.0%) | 1,346 (12.4%) | 9,226 (84.7%) | 0 of 19 |
-| Build files and presets | 419 | 340 (81.1%) | 18 (4.3%) | 0 (0.0%) | 11 (2.6%) | 50 (11.9%) | 1 of 7 |
-| CI, tools and config | 812 | 163 (20.1%) | 383 (47.2%) | 0 (0.0%) | 0 (0.0%) | 266 (32.8%) | 6 of 10 |
+| Tests | 11,403 | 132 (1.2%) | 203 (1.8%) | 0 (0.0%) | 1,351 (11.8%) | 9,717 (85.2%) | 0 of 20 |
+| Build files and presets | 420 | 340 (81.0%) | 18 (4.3%) | 0 (0.0%) | 11 (2.6%) | 51 (12.1%) | 1 of 7 |
+| CI, tools and config | 814 | 163 (20.0%) | 383 (47.1%) | 0 (0.0%) | 0 (0.0%) | 268 (32.9%) | 6 of 10 |
 | README and docs | 81 | 0 (0.0%) | 81 (100.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 of 1 |
-| **Total** | 21,480 | 1,289 (6.0%) | 1,695 (7.9%) | 0 (0.0%) | 2,367 (11.0%) | 16,129 (75.1%) | 16 of 79 |
+| **Total** | 22,020 | 1,295 (5.9%) | 1,695 (7.7%) | 0 (0.0%) | 2,372 (10.8%) | 16,658 (75.6%) | 16 of 80 |
 
 ## Files with AI-written lines
 
@@ -43,9 +43,9 @@ Each count is the number of lines that survive today. The few human lines in fil
 | [src/cpp/graph.cpp](src/cpp/graph.cpp) | 1,119 | 0 (0%) | 45 | 0 | 373 | 701 | Graph implementation on iavis::Scene2D, with collapsible groups (Gemini 4 Hydrogen, reviewed by Claude) |
 | [src/cpp/history.cpp](src/cpp/history.cpp) | 169 | 0 (0%) | 0 | 0 | 0 | 169 | Undo and redo of graph edits (Gemini 4 Hydrogen, reviewed by Claude) |
 | [src/cpp/lbg.cpp](src/cpp/lbg.cpp) | 511 | 0 (0%) | 1 | 0 | 0 | 510 | .lbg (LBG1) import with an LZ4 block decoder (Gemini 4 Hydrogen, reviewed by Claude) |
-| [src/cpp/lbp.cpp](src/cpp/lbp.cpp) | 1,856 | 2 (0%) | 3 | 0 | 0 | 1,851 | .lbp writer, validating reader, lazy decoding and the text dump (Gemini 4 Hydrogen, reviewed by Claude) |
+| [src/cpp/lbp.cpp](src/cpp/lbp.cpp) | 1,862 | 2 (0%) | 3 | 0 | 0 | 1,857 | .lbp writer, validating reader, lazy decoding and the text dump (Gemini 4 Hydrogen, reviewed by Claude) |
 | [src/cpp/node_library.cpp](src/cpp/node_library.cpp) | 160 | 0 (0%) | 14 | 0 | 146 | 0 | NodeLibrary and the built-in templates (Gemini 4 Hydrogen, reviewed by Claude) |
-| [src/cpp/project.cpp](src/cpp/project.cpp) | 654 | 0 (0%) | 2 | 0 | 0 | 652 | Project: graphs, functions, call sites, rename and signature changes (Gemini 4 Hydrogen, reviewed by Claude) |
+| [src/cpp/project.cpp](src/cpp/project.cpp) | 660 | 0 (0%) | 2 | 0 | 0 | 658 | Project: graphs, functions, call sites, rename and signature changes (Gemini 4 Hydrogen, reviewed by Claude) |
 | [src/cpp/stress.cpp](src/cpp/stress.cpp) | 179 | 0 (0%) | 1 | 0 | 0 | 178 | Stress project generator (Gemini 4 Hydrogen, reviewed by Claude) |
 | [src/cpp/type_registry.cpp](src/cpp/type_registry.cpp) | 133 | 0 (0%) | 0 | 0 | 133 | 0 | TypeRegistry and default_type_color (Gemini 4 Hydrogen, reviewed by Claude) |
 | [src/cpp/types.cpp](src/cpp/types.cpp) | 73 | 0 (0%) | 0 | 0 | 73 | 0 | validate_value_text (Gemini 4 Hydrogen, reviewed by Claude) |
@@ -55,10 +55,10 @@ Each count is the number of lines that survive today. The few human lines in fil
 | [src/modules/engine.cppm](src/modules/engine.cppm) | 112 | 25 (22%) | 41 | 0 | 0 | 46 | EngineStats, the public input/stats methods and the create() signature |
 | [src/modules/graph.cppm](src/modules/graph.cppm) | 280 | 0 (0%) | 104 | 0 | 128 | 48 | Graph interface and its rules, groups included (designed by Claude) |
 | [src/modules/history.cppm](src/modules/history.cppm) | 78 | 0 (0%) | 10 | 0 | 0 | 68 | History interface and undo rules (designed by Claude, committed with the Hydrogen-written tests) |
-| [src/modules/lbp_format.cppm](src/modules/lbp_format.cppm) | 145 | 0 (0%) | 102 | 0 | 0 | 43 | The .lbp v1 file format, with the optional GRUP section (designed by Claude) |
+| [src/modules/lbp_format.cppm](src/modules/lbp_format.cppm) | 147 | 0 (0%) | 100 | 0 | 0 | 47 | The .lbp v1 file format, with the optional GRUP section (designed by Claude) |
 | [src/modules/logicblocks.cppm](src/modules/logicblocks.cppm) | 14 | 4 (29%) | 4 | 0 | 3 | 3 | Exports of the graph core modules |
-| [src/modules/node_library.cppm](src/modules/node_library.cppm) | 63 | 0 (0%) | 2 | 0 | 61 | 0 | NodeLibrary interface and the built-in template list (designed by Claude) |
-| [src/modules/project.cppm](src/modules/project.cppm) | 334 | 1 (0%) | 244 | 0 | 0 | 89 | Project interface and its rules (designed by Claude) |
+| [src/modules/node_library.cppm](src/modules/node_library.cppm) | 64 | 0 (0%) | 2 | 0 | 61 | 1 | NodeLibrary interface and the built-in template list (designed by Claude) |
+| [src/modules/project.cppm](src/modules/project.cppm) | 350 | 1 (0%) | 242 | 0 | 0 | 107 | Project interface and its rules (designed by Claude) |
 | [src/modules/stress.cppm](src/modules/stress.cppm) | 52 | 0 (0%) | 51 | 0 | 0 | 1 | Stress generator interface (designed by Claude) |
 | [src/modules/type_registry.cppm](src/modules/type_registry.cppm) | 51 | 0 (0%) | 0 | 0 | 51 | 0 | TypeRegistry interface and wiring rules (designed by Claude) |
 | [src/modules/types.cppm](src/modules/types.cppm) | 122 | 50 (41%) | 31 | 0 | 40 | 1 | ValueType, validate_value_text, node layout constants and compute_node_height |
@@ -89,6 +89,7 @@ Each count is the number of lines that survive today. The few human lines in fil
 | [tests/cpp/graph_test.cpp](tests/cpp/graph_test.cpp) | 756 | 6 (1%) | 0 | 0 | 606 | 144 |
 | [tests/cpp/group_test.cpp](tests/cpp/group_test.cpp) | 951 | 6 (1%) | 0 | 0 | 9 | 936 |
 | [tests/cpp/history_test.cpp](tests/cpp/history_test.cpp) | 458 | 6 (1%) | 0 | 0 | 37 | 415 |
+| [tests/cpp/host_templates_test.cpp](tests/cpp/host_templates_test.cpp) | 506 | 6 (1%) | 4 | 0 | 5 | 491 |
 | [tests/cpp/keys_test.cpp](tests/cpp/keys_test.cpp) | 665 | 6 (1%) | 2 | 0 | 9 | 648 |
 | [tests/cpp/lbg_test.cpp](tests/cpp/lbg_test.cpp) | 747 | 6 (1%) | 0 | 0 | 6 | 735 |
 | [tests/cpp/lbp_test.cpp](tests/cpp/lbp_test.cpp) | 1,309 | 6 (0%) | 9 | 0 | 2 | 1,292 |
@@ -109,7 +110,7 @@ Each count is the number of lines that survive today. The few human lines in fil
 | [bench/CMakeLists.txt](bench/CMakeLists.txt) | 18 | 0 (0%) | 0 | 0 | 0 | 18 |
 | [cmake/find_deps.cmake](cmake/find_deps.cmake) | 34 | 26 (76%) | 8 | 0 | 0 | 0 |
 | [src/CMakeLists.txt](src/CMakeLists.txt) | 69 | 47 (68%) | 9 | 0 | 7 | 6 |
-| [tests/CMakeLists.txt](tests/CMakeLists.txt) | 31 | 13 (42%) | 1 | 0 | 4 | 13 |
+| [tests/CMakeLists.txt](tests/CMakeLists.txt) | 32 | 13 (41%) | 1 | 0 | 4 | 14 |
 | [tools/lbp-dump/CMakeLists.txt](tools/lbp-dump/CMakeLists.txt) | 9 | 0 (0%) | 0 | 0 | 0 | 9 |
 
 ### CI, tools and config
@@ -119,7 +120,7 @@ Each count is the number of lines that survive today. The few human lines in fil
 | [.github/workflows/ci.yaml](.github/workflows/ci.yaml) | 125 | 0 (0%) | 125 | 0 | 0 | 0 |
 | [bench/main.cpp](bench/main.cpp) | 181 | 7 (4%) | 0 | 0 | 0 | 174 |
 | [tools/authorship_map.py](tools/authorship_map.py) | 258 | 0 (0%) | 258 | 0 | 0 | 0 |
-| [tools/lbp-dump/main.cpp](tools/lbp-dump/main.cpp) | 98 | 6 (6%) | 0 | 0 | 0 | 92 |
+| [tools/lbp-dump/main.cpp](tools/lbp-dump/main.cpp) | 100 | 6 (6%) | 0 | 0 | 0 | 94 |
 
 ### README and docs
 
@@ -148,6 +149,7 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
+| `48fc26d` | 2026-12-05 | Claude Opus 5.5 + Gemini 4 Hydrogen | Claude | [SRC]: Keep Host Templates Through Save And Load |
 | `8cd591d` | 2026-12-05 | Claude Opus 5.5 | Claude | [TEST]: Use The New Header Colours In The Folders Test |
 | `f308939` | 2026-12-05 | Claude Opus 5.5 + Gemini 4 Hydrogen | Claude | [SRC]: Add Read-Only Mode |
 | `bfeec01` | 2026-12-05 | Claude Opus 5.5 | Claude | [TEST]: Expect The New Call And Entry Colours In The Keys Tests |
