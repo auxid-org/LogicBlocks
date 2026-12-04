@@ -291,6 +291,95 @@ namespace lb
     return m_graphs[graph].key;
   }
 
+  auto Project::is_valid_folder(StringView folder) noexcept -> bool
+  {
+    if (folder.empty())
+      return true;
+    if (folder[0] == '/' || folder.back() == '/')
+      return false;
+    for (usize i = 1u; i < folder.size(); ++i)
+    {
+      if (folder[i] == '/' && folder[i - 1u] == '/')
+        return false;
+    }
+    return true;
+  }
+
+  auto Project::set_graph_folder(GraphId graph, StringView folder) -> au::ResultT<void, ProjectError>
+  {
+    if (graph >= m_graphs.size())
+      return au::fail(ProjectError::InvalidGraph);
+    if (!is_valid_folder(folder))
+      return au::fail(ProjectError::BadFolder);
+    m_graphs[graph].folder = String(folder);
+    return {};
+  }
+
+  auto Project::graph_folder(GraphId graph) const noexcept -> StringView
+  {
+    if (graph >= m_graphs.size())
+      return {};
+    return m_graphs[graph].folder;
+  }
+
+  auto Project::graphs_in_folder(StringView folder) const -> Vec<GraphId>
+  {
+    Vec<GraphId> out;
+    if (!is_valid_folder(folder))
+      return out;
+    for (GraphId gid = 0u; gid < static_cast<GraphId>(m_graphs.size()); ++gid)
+    {
+      const StringView gf = m_graphs[gid].folder;
+      if (gf == folder)
+        out.push_back(gid);
+    }
+    return out;
+  }
+
+  auto Project::subfolders(StringView folder) const -> Vec<String>
+  {
+    Vec<String> out;
+    if (!is_valid_folder(folder))
+      return out;
+
+    au::HashMap<String, u8> seen;
+    for (const GraphEntry &ge : m_graphs)
+    {
+      const StringView gf = ge.folder;
+      if (gf.empty())
+        continue;
+
+      StringView rest;
+      if (folder.empty())
+      {
+        rest = gf;
+      }
+      else
+      {
+        if (gf.size() <= folder.size() + 1u)
+          continue;
+        if (gf.substr(0u, folder.size()) != folder || gf[folder.size()] != '/')
+          continue;
+        rest = gf.substr(folder.size() + 1u);
+      }
+
+      const usize slash = rest.find('/');
+      const StringView seg = (slash == StringView::npos) ? rest : rest.substr(0u, slash);
+      if (!seen.contains(seg))
+      {
+        seen.insert(String(seg), 1u);
+        out.push_back(String(seg));
+      }
+    }
+
+    std::sort(out.begin(), out.end(),
+              [](const String &a, const String &b) noexcept
+              {
+                return byte_compare(a, b) < 0;
+              });
+    return out;
+  }
+
   auto Project::function_count() const noexcept -> u32
   {
     return static_cast<u32>(m_functions.size());

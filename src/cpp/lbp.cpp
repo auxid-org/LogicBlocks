@@ -360,6 +360,7 @@ namespace lb
       u64 block_hash = 0u;
       ParsedGraphBlock block;
       String key;
+      String folder;
       usize grup_start = 0u;
       usize grup_end = 0u;
       usize keys_start = 0u;
@@ -839,7 +840,30 @@ namespace lb
       }
     }
 
-    // 7. STRS section (now all strings have been interned)
+    // 7. Optional FLDR section (before STRS so graph folders are interned)
+    bool has_folders_to_save = false;
+    for (u32 gid = 0u; gid < gcount; ++gid)
+    {
+      if (!m_graphs[gid].folder.empty())
+      {
+        has_folders_to_save = true;
+        break;
+      }
+    }
+
+    Vec<u8> fldr_sec;
+    if (has_folders_to_save)
+    {
+      fldr_sec.reserve(4u + static_cast<usize>(gcount) * 4u);
+      append_u32(fldr_sec, gcount);
+      for (u32 gid = 0u; gid < gcount; ++gid)
+      {
+        const StringView gfolder = m_graphs[gid].folder;
+        append_u32(fldr_sec, interner.intern(gfolder));
+      }
+    }
+
+    // 8. STRS section (now all strings have been interned)
     Vec<u8> strs_sec = interner.serialize();
 
     struct OutSection
@@ -860,6 +884,8 @@ namespace lb
       out_sections.push_back({{'E', 'X', 'T', 'N'}, &extn_sec});
     if (has_keys_to_save)
       out_sections.push_back({{'K', 'E', 'Y', 'S'}, &keys_sec});
+    if (has_folders_to_save)
+      out_sections.push_back({{'F', 'L', 'D', 'R'}, &fldr_sec});
 
     const u32 sec_count = static_cast<u32>(out_sections.size());
     const usize dir_offset = sizeof(LbpHeader);
@@ -944,13 +970,14 @@ namespace lb
         {'G', 'R', 'P', 'H'},
         {'G', 'B', 'L', 'K'},
     };
-    const char known_optional_fourccs[3][4] = {
+    const char known_optional_fourccs[4][4] = {
         {'G', 'R', 'U', 'P'},
         {'E', 'X', 'T', 'N'},
         {'K', 'E', 'Y', 'S'},
+        {'F', 'L', 'D', 'R'},
     };
     constexpr u32 OPT_NONE = ~0u;
-    u32 opt_indices[3] = {OPT_NONE, OPT_NONE, OPT_NONE};
+    u32 opt_indices[4] = {OPT_NONE, OPT_NONE, OPT_NONE, OPT_NONE};
     u32 next_known_opt = 0u;
 
     for (u32 i = 0u; i < sec_count; ++i)
@@ -967,7 +994,7 @@ namespace lb
           if (fourcc_eq(dir[i].fourcc, required_fourccs[r]))
             return au::fail(LoadError::BadDirectory);
         }
-        for (u32 k = 0u; k < 3u; ++k)
+        for (u32 k = 0u; k < 4u; ++k)
         {
           if (fourcc_eq(dir[i].fourcc, known_optional_fourccs[k]))
           {
@@ -986,6 +1013,7 @@ namespace lb
     const bool has_grup = (opt_indices[0] != OPT_NONE);
     const bool has_extn = (opt_indices[1] != OPT_NONE);
     const bool has_keys = (opt_indices[2] != OPT_NONE);
+    const bool has_fldr = (opt_indices[3] != OPT_NONE);
 
     // 3. Section hashes
     Span<const u8> sec_spans[LBP_MAX_SECTION_COUNT];
@@ -1566,7 +1594,7 @@ namespace lb
         return au::fail(LoadError::BadExtensions);
     }
 
-    // 10. KEYS validation (checked last, after EXTN)
+    // 10. KEYS validation (after EXTN)
     Span<const u8> keys_span;
     if (has_keys)
     {
@@ -1611,7 +1639,31 @@ namespace lb
         return au::fail(LoadError::BadKeys);
     }
 
-    // 11. Build the Project (validation passed completely).
+    // 11. FLDR validation (checked last, after KEYS)
+    if (has_fldr)
+    {
+      const Span<const u8> fldr_span = sec_spans[opt_indices[3]];
+      if (fldr_span.size() < 4u)
+        return au::fail(LoadError::BadFolders);
+      const u32 fldr_graph_count = read_u32_le(fldr_span.data());
+      if (fldr_graph_count != graph_count)
+        return au::fail(LoadError::BadFolders);
+      if (4ull + static_cast<u64>(fldr_graph_count) * 4ull != fldr_span.size())
+        return au::fail(LoadError::BadFolders);
+
+      for (u32 gid = 0u; gid < graph_count; ++gid)
+      {
+        const u32 folder_idx = read_u32_le(fldr_span.data() + 4u + static_cast<usize>(gid) * 4u);
+        if (folder_idx >= str_count)
+          return au::fail(LoadError::BadFolders);
+        const StringView folder_sv = strings[folder_idx];
+        if (!Project::is_valid_folder(folder_sv))
+          return au::fail(LoadError::BadFolders);
+        parsed_graphs[gid].folder = String(folder_sv);
+      }
+    }
+
+    // 12. Build the Project (validation passed completely).
     auto proj = au::memory::make_box<Project>();
     proj->m_types = TypeRegistry{};
     for (u32 i = 2u; i < type_count; ++i)
@@ -1644,6 +1696,7 @@ namespace lb
         proj->m_graphs.push_back(GraphEntry{
             .name = gm.name,
             .key = gm.key,
+            .folder = gm.folder,
             .kind = gm.kind,
             .symbol = gm.symbol,
             .graph = std::move(g),
@@ -1678,6 +1731,7 @@ namespace lb
         proj->m_graphs.push_back(GraphEntry{
             .name = gm.name,
             .key = gm.key,
+            .folder = gm.folder,
             .kind = gm.kind,
             .symbol = gm.symbol,
             .graph = {},
@@ -1844,6 +1898,14 @@ namespace lb
       {
         out.append(" function ");
         append_u32_dec(out, ge.symbol);
+        out.push_back('\n');
+      }
+
+      if (!ge.folder.empty())
+      {
+        const StringView gfolder = ge.folder;
+        out.append("    folder ");
+        append_escaped_string(out, gfolder);
         out.push_back('\n');
       }
 
