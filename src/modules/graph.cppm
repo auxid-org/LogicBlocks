@@ -28,6 +28,7 @@ export namespace lb
     DuplicateEdge,     // connect(): a live edge already joins these two pins
     PinOccupied,       // connect(): the input is a data pin, or the output an exec pin, that already has a live edge
     GroupPin,          // connect(): a pin is on a group's proxy node (checked right after DeadNode)
+    ReadOnly,          // any edit while is_read_only() is true
   };
 
   enum class GroupError : u8
@@ -35,6 +36,7 @@ export namespace lb
     Empty,          // add_group(): no members
     InvalidNode,    // add_group(): a member is invalid, not live, a proxy node, or listed twice
     AlreadyGrouped, // add_group(): a member belongs to another group that is not dissolved
+    ReadOnly,       // add_group(): graph is read-only
   };
 
   // A node's or edge's state. Removed is what remove_* does; Collapsed means hidden only because a
@@ -70,6 +72,10 @@ export namespace lb
   // can be undone with restore_*. Counts (node_count() etc.) include removed records. A future
   // copy/paste must not copy keys (copies start with "").
   //
+  // Read-only mode (set_read_only(true)): every structural, value, title, key, and group-membership
+  // edit fails (GraphError::ReadOnly, GroupError::ReadOnly, or false for bool mutators). Folding
+  // existing groups (collapse() / expand()), selection via scene(), and all queries keep working.
+  //
   // Layout of a node at (x, y) with value type V and its pins in desc order:
   //   card:  (x, y, NODE_WIDTH, compute_node_height(inputs, outputs, V != None))
   //   flags: CARD_FLAG_RECESSED_SLOT if V != None; CARD_FLAG_ERROR while its value is invalid
@@ -85,39 +91,52 @@ public:
     // `types` must outlive the graph (in a project, the project owns both).
     explicit Graph(const TypeRegistry &types);
 
+    // --- Read-only mode ---
+    // While read-only, every edit below fails: functions returning a GraphError result fail with
+    // GraphError::ReadOnly, GroupError results fail with GroupError::ReadOnly, and bool functions
+    // return false. collapse() and expand() still work (folding is viewing), and so do selection
+    // (the scene) and all queries.
+    auto set_read_only(bool on) -> void;
+    [[nodiscard]] auto is_read_only() const noexcept -> bool;
+
     // --- Building ---
+    // Fails with GraphError::ReadOnly while read-only.
     auto add_node(const NodeDesc &desc) -> au::ResultT<NodeId, GraphError>;
     // A node from a library template: its name, colour, pins and default value, at (x, y).
+    // Fails with GraphError::ReadOnly while read-only.
     auto instantiate(const NodeLibrary &library, TemplateId id, f32 x, f32 y) -> au::ResultT<NodeId, GraphError>;
 
     // Joins an output pin and an input pin, given in either order. Checks run in the GraphError
-    // order above and the first failure is returned. An output may feed many inputs (unless it
-    // is exec), and an exec input may be fed by many outputs.
+    // order above and the first failure is returned (GraphError::ReadOnly first when read-only).
+    // An output may feed many inputs (unless it is exec), and an exec input may be fed by many outputs.
     auto connect(PinId a, PinId b) -> au::ResultT<EdgeId, GraphError>;
     [[nodiscard]] auto can_connect(PinId a, PinId b) const -> bool; // connect() would succeed
     // connect() would succeed, or fail only with PinOccupied (so it would after removing the edge
     // that occupies the pin).
     [[nodiscard]] auto can_connect_replacing(PinId a, PinId b) const -> bool;
 
-    // --- Editing (false when the id is invalid or the call changes nothing) ---
-    // Moves the top-left corner; pins and edge ends follow. False for a removed node.
+    // --- Editing (false when read-only, the id is invalid, or the call changes nothing) ---
+    // Moves the top-left corner; pins and edge ends follow. False if read-only or a removed node.
     auto move_node(NodeId node, f32 x, f32 y) -> bool;
     // Hides the node and its live edges. Appends the edges it hid to `removed_edges` if given.
+    // False while read-only.
     auto remove_node(NodeId node, Vec<EdgeId> *removed_edges = nullptr) -> bool;
-    // Brings back the node only; its edges stay removed until restore_edge.
+    // Brings back the node only; its edges stay removed until restore_edge. False while read-only.
     auto restore_node(NodeId node) -> bool;
+    // False while read-only.
     auto remove_edge(EdgeId edge) -> bool;
-    // Fails if either end node is removed, or if the edge would break the PinOccupied rule.
+    // Fails if read-only, either end node is removed, or if the edge would break the PinOccupied rule.
     auto restore_edge(EdgeId edge) -> bool;
     // Stores the text and sets or clears CARD_FLAG_ERROR. Returns whether the text is valid.
-    // False (and nothing stored) for a node with ValueType::None or an invalid id.
+    // False (and nothing stored) while read-only, for a node with ValueType::None, or an invalid id.
     auto set_value(NodeId node, StringView text) -> bool;
-    // Changes the title, also of a removed node. True for any valid id, even if the title is unchanged.
+    // Changes the title, also of a removed node. True for any valid id (when writable), even if unchanged.
+    // False while read-only.
     auto set_node_title(NodeId node, StringView title) -> bool;
     // A host's key for the node: any string, "" for none. LogicBlocks never interprets or checks it
     // (keys need not be unique). Kept while the node is Removed or Collapsed, so undo and restore
     // bring it back. Not part of the History (setting a key is not an undoable edit).
-    auto set_node_key(NodeId node, StringView key) -> bool; // false for an invalid id or a proxy node
+    auto set_node_key(NodeId node, StringView key) -> bool; // false if read-only, an invalid id, or a proxy node
 
     // --- Counts ---
     [[nodiscard]] auto node_count() const noexcept -> u32;
@@ -192,18 +211,21 @@ public:
     // Counts (live_node_count, live_edge_count, error_node_count) count Live real records only:
     // proxies and Collapsed records are not counted. A proxy node or proxy edge is Live while shown
     // and Removed while hidden (node_state / edge_state).
+    // Fails with GroupError::ReadOnly while read-only.
     auto add_group(Span<const NodeId> members, StringView title) -> au::ResultT<GroupId, GroupError>;
+    // Still works while read-only (folding is viewing).
     auto collapse(GroupId group) -> bool; // false if invalid, dissolved, already collapsed, or no live member
     auto expand(GroupId group) -> bool;   // false if invalid, dissolved or not collapsed
     // Expands the group if needed, then dissolves it (its members are free to join other groups).
-    auto ungroup(GroupId group) -> bool; // false if invalid or already dissolved
-    // Undoes ungroup(): the group is active again (expanded). False if invalid, not dissolved, or a
-    // member now belongs to another group that is not dissolved.
+    // False if read-only, invalid, or already dissolved.
+    auto ungroup(GroupId group) -> bool;
+    // Undoes ungroup(): the group is active again (expanded). False if read-only, invalid, not
+    // dissolved, or a member now belongs to another group that is not dissolved.
     auto regroup(GroupId group) -> bool;
-    auto set_group_title(GroupId group, StringView title) -> bool; // also retitles its proxies
+    auto set_group_title(GroupId group, StringView title) -> bool; // also retitles its proxies; false while read-only
     // Puts `replacement` in `old_member`'s place in the members of `old_member`'s group (same
     // position). For Project::set_signature: the group must be expanded and not dissolved,
-    // `replacement` live and in no group that is not dissolved. False otherwise.
+    // `replacement` live and in no group that is not dissolved. False otherwise or while read-only.
     auto replace_group_member(NodeId old_member, NodeId replacement) -> bool;
 
     [[nodiscard]] auto group_count() const noexcept -> u32; // includes dissolved groups
@@ -277,5 +299,6 @@ private:
     u32 m_live_nodes = 0;
     u32 m_live_edges = 0;
     u32 m_error_nodes = 0;
+    bool m_read_only = false;
   };
 } // namespace lb

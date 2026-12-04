@@ -70,9 +70,11 @@ public:
     // oldest is dropped (a limit of 0 keeps nothing).
     auto push(Edit edit) -> void;
 
-    // Reverts the newest edit and moves it to the redo stack. False if there is nothing to undo.
+    // Reverts the newest edit and moves it to the redo stack. False if there is nothing to undo
+    // or the graph is read-only.
     auto undo(Graph &graph) -> bool;
-    // Re-applies the newest undone edit and moves it back. False if there is nothing to redo.
+    // Re-applies the newest undone edit and moves it back. False if there is nothing to redo
+    // or the graph is read-only.
     auto redo(Graph &graph) -> bool;
 
     auto clear() -> void;

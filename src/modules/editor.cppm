@@ -80,6 +80,12 @@ export namespace lb
   //     updates hovered_pin() and hovered_node() from pick().
   //   pointer_up moves to the point first, then ends the gesture: a node drag records one
   //     MoveNodes edit if the total delta is non-zero; a snapped wire is connected with connect().
+  //
+  // Read-only mode (when graph().is_read_only() is true):
+  //   pointer_down on a Pin returns PointerTarget::Pin without starting a wire; pointer_down on a
+  //   Node still selects as usual without starting a drag; add_node, connect, delete_selection,
+  //   set_value, group_selection, ungroup, undo, and redo all reject without touching History;
+  //   toggle_group still folds/unfolds existing groups without recording in History.
   class Editor
   {
 public:
@@ -107,36 +113,38 @@ public:
     // Instantiates the template with its top-left corner at (x, y). If `wire_from` is a live node,
     // connects one of its outputs to one of the new node's inputs (never the other way): the first (output row, input row) pair, outputs outer and inputs inner, both in row
     // order, for which Graph::can_connect holds. Records AddNodes with the node and that edge.
-    // Returns INVALID_INDEX (and records nothing) if instantiate fails.
+    // Returns INVALID_INDEX (and records nothing) if read-only or instantiate fails.
     auto add_node(TemplateId id, f32 x, f32 y, NodeId wire_from = INVALID_INDEX) -> NodeId;
     // Joins two pins like Graph::connect. If that fails only with PinOccupied, removes the edge
     // occupying the pin (the data input, or the exec output) and connects again. Records AddEdge
-    // with the removed edge in `replaced`. On failure nothing changes and nothing is recorded.
+    // with the removed edge in `replaced`. Fails with GraphError::ReadOnly while read-only; on
+    // failure nothing changes and nothing is recorded.
     auto connect(PinId a, PinId b) -> au::ResultT<EdgeId, GraphError>;
     // Removes the selected edge if there is one, else every selected live node except proxies
     // (RemoveNodes, with the hidden edges in removal order). Clears the edge selection. False if
-    // nothing was removed.
+    // read-only or nothing was removed.
     auto delete_selection() -> bool;
     // Stores the text (Graph::set_value) and records SetValue. Returns whether an edit was
     // recorded: true also for text that is invalid for the value type (it is stored and the node
-    // flagged). False, recording nothing, for an invalid or removed node, a node without a value,
-    // or text equal to the current value.
+    // flagged). False, recording nothing, if read-only, for an invalid or removed node, a node
+    // without a value, or text equal to the current value.
     auto set_value(NodeId node, StringView text) -> bool;
 
-    // --- Groups (each successful one records exactly one Edit) ---
+    // --- Groups (each successful one records exactly one Edit unless read-only) ---
     // Groups the selected live nodes (selection order, proxies skipped) under `title` and
     // collapses the group; records Group and selects only the proxy. INVALID_GROUP, recording
-    // nothing, if Graph::add_group or collapse fails.
+    // nothing, if read-only or Graph::add_group or collapse fails.
     auto group_selection(StringView title) -> GroupId;
     // On a proxy node: expands its group (Expand). On a live member of an expanded group that is
-    // not dissolved: collapses it (Collapse). False otherwise.
+    // not dissolved: collapses it (Collapse). False otherwise. Still folds while read-only,
+    // without recording in History.
     auto toggle_group(NodeId node) -> bool;
-    // Dissolves the group of a proxy node or member (Ungroup, with was_collapsed). False if the
-    // node has no group that is not dissolved.
+    // Dissolves the group of a proxy node or member (Ungroup, with was_collapsed). False if
+    // read-only or the node has no group that is not dissolved.
     auto ungroup(NodeId node) -> bool;
 
     // Cancel any gesture, then History::undo / redo. Afterwards an edge selection or hover that
-    // is no longer live is cleared.
+    // is no longer live is cleared. False, leaving History untouched, while read-only.
     auto undo() -> bool;
     auto redo() -> bool;
 

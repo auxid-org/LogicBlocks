@@ -52,6 +52,9 @@ export namespace lb
   //   back() / forward() move one Location between the stacks, restoring graph, view and
   //     breadcrumb exactly, after saving the current one.
   //   Every navigation increments version().
+  //
+  // Read-only mode (Project::is_read_only()): navigation (open, open_at, enter, back, forward)
+  // and views still work; set_signature() fails with ProjectError::ReadOnly.
   class Workspace
   {
 public:
@@ -88,7 +91,8 @@ public:
     [[nodiscard]] auto usages_of(NodeId node) const -> Vec<CallSite>;
 
     // Changes a function's signature through Project::set_signature and clears the history of
-    // every graph it touched (their edits may refer to replaced nodes).
+    // every graph it touched (their edits may refer to replaced nodes). Fails with
+    // ProjectError::ReadOnly (without clearing histories) while the project is read-only.
     auto set_signature(SymbolId fn, const Signature &signature) -> au::ResultT<SignatureChange, ProjectError>;
 
 private:

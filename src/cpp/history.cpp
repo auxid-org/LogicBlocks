@@ -31,7 +31,7 @@ namespace lb
 
   auto History::undo(Graph &graph) -> bool
   {
-    if (m_undo.empty())
+    if (m_undo.empty() || graph.is_read_only())
       return false;
 
     Edit edit = std::move(m_undo.back());
@@ -94,7 +94,7 @@ namespace lb
 
   auto History::redo(Graph &graph) -> bool
   {
-    if (m_redo.empty())
+    if (m_redo.empty() || graph.is_read_only())
       return false;
 
     Edit edit = std::move(m_redo.back());

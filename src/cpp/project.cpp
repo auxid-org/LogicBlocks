@@ -192,6 +192,21 @@ namespace lb
     });
   }
 
+  auto Project::set_read_only(bool on) -> void
+  {
+    m_read_only = on;
+    for (GraphEntry &ge : m_graphs)
+    {
+      if (ge.loaded && ge.graph)
+        ge.graph->set_read_only(on);
+    }
+  }
+
+  auto Project::is_read_only() const noexcept -> bool
+  {
+    return m_read_only;
+  }
+
   auto Project::types() noexcept -> TypeRegistry &
   {
     return m_types;
@@ -261,6 +276,8 @@ namespace lb
 
   auto Project::add_graph(StringView name) -> au::ResultT<GraphId, ProjectError>
   {
+    if (m_read_only)
+      return au::fail(ProjectError::ReadOnly);
     if (name.empty())
       return au::fail(ProjectError::EmptyName);
     if (find_graph(name) != INVALID_GRAPH)
@@ -278,7 +295,7 @@ namespace lb
 
   auto Project::set_graph_key(GraphId graph, StringView key) -> bool
   {
-    if (graph >= m_graphs.size())
+    if (m_read_only || graph >= m_graphs.size())
       return false;
     m_graphs[graph].key = String(key);
     return true;
@@ -307,6 +324,8 @@ namespace lb
 
   auto Project::set_graph_folder(GraphId graph, StringView folder) -> au::ResultT<void, ProjectError>
   {
+    if (m_read_only)
+      return au::fail(ProjectError::ReadOnly);
     if (graph >= m_graphs.size())
       return au::fail(ProjectError::InvalidGraph);
     if (!is_valid_folder(folder))
@@ -433,6 +452,8 @@ namespace lb
 
   auto Project::add_function(StringView name, const Signature &signature) -> au::ResultT<SymbolId, ProjectError>
   {
+    if (m_read_only)
+      return au::fail(ProjectError::ReadOnly);
     if (name.empty())
       return au::fail(ProjectError::EmptyName);
     if (find_graph(name) != INVALID_GRAPH)
@@ -471,6 +492,8 @@ namespace lb
 
   auto Project::add_call(GraphId graph, SymbolId fn, f32 x, f32 y) -> au::ResultT<NodeId, ProjectError>
   {
+    if (m_read_only)
+      return au::fail(ProjectError::ReadOnly);
     if (graph >= m_graphs.size())
       return au::fail(ProjectError::InvalidGraph);
     if (fn >= m_functions.size())
@@ -501,6 +524,8 @@ namespace lb
 
   auto Project::rename_function(SymbolId fn, StringView name) -> au::ResultT<u32, ProjectError>
   {
+    if (m_read_only)
+      return au::fail(ProjectError::ReadOnly);
     if (fn >= m_functions.size())
       return au::fail(ProjectError::InvalidSymbol);
     if (name.empty())
@@ -526,6 +551,8 @@ namespace lb
 
   auto Project::set_signature(SymbolId fn, const Signature &signature) -> au::ResultT<SignatureChange, ProjectError>
   {
+    if (m_read_only)
+      return au::fail(ProjectError::ReadOnly);
     if (fn >= m_functions.size())
       return au::fail(ProjectError::InvalidSymbol);
 
@@ -674,6 +701,8 @@ namespace lb
 
   auto Project::set_extension(StringView owner, Span<const u8> bytes) -> au::ResultT<void, ProjectError>
   {
+    if (m_read_only)
+      return au::fail(ProjectError::ReadOnly);
     if (owner.empty())
       return au::fail(ProjectError::EmptyName);
 
@@ -706,7 +735,7 @@ namespace lb
 
   auto Project::remove_extension(StringView owner) -> bool
   {
-    if (owner.empty())
+    if (m_read_only || owner.empty())
       return false;
     bool found = false;
     const usize idx = find_extension_slot(owner, found);

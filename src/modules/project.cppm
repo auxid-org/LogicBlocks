@@ -52,6 +52,7 @@ export namespace lb
     InvalidGraph,   // a GraphId out of range
     InvalidSymbol,  // a SymbolId out of range
     BadFolder,      // a folder path has a leading or trailing '/', or "//"
+    ReadOnly,       // project is read-only
   };
 
   // What set_signature() did.
@@ -113,6 +114,7 @@ export namespace lb
                         // node index is not the node whose pin range holds it; a pin direction or value
                         // type out of range; or more than MAX_PINS_PER_SIDE pins on a side
     DuplicateName,      // a graph with the requested name exists (or the name is empty)
+    ReadOnly,           // project is read-only
   };
 
   struct LbgImport
@@ -148,11 +150,23 @@ export namespace lb
   // that reads or changes a graph's nodes (graph(), add_call, rename_function, set_signature,
   // save, to_text) decodes the graphs it needs first; the ones that only use the function table
   // (function_entry, find_usages, ...) do not.
+  //
+  // Read-only mode (set_read_only(true)): marks every loaded graph read-only, marks graphs decoded
+  // later from a lazy load read-only after decoding, and rejects project-level edits with
+  // ProjectError::ReadOnly (LbgError::ReadOnly for import_lbg(), false for bool mutators). save(),
+  // to_text(), load() (a new project starts writable), lazy decoding, and all queries keep working.
   class Project
   {
 public:
     // Registers the built-in types and templates (add_builtin_templates) and creates "Main".
     Project();
+
+    // Sets read-only on every graph, also graphs decoded later from a lazy load, and rejects the
+    // project's own edits: ProjectError::ReadOnly for results (LbgError::ReadOnly for import_lbg),
+    // false for bools. save(), to_text(), load() (starts writable), lazy decoding, and all queries
+    // still work.
+    auto set_read_only(bool on) -> void;
+    [[nodiscard]] auto is_read_only() const noexcept -> bool;
 
     [[nodiscard]] auto types() noexcept -> TypeRegistry &;
     [[nodiscard]] auto types() const noexcept -> const TypeRegistry &;
@@ -168,17 +182,17 @@ public:
     [[nodiscard]] auto graph_kind(GraphId id) const noexcept -> GraphKind;             // Main if invalid
     [[nodiscard]] auto graph_symbol(GraphId id) const noexcept -> SymbolId;            // INVALID_SYMBOL for Main
     [[nodiscard]] auto find_graph(StringView name) const noexcept -> GraphId;          // INVALID_GRAPH if none
-    // A new, empty graph of kind Main. Errors: EmptyName, DuplicateName.
+    // A new, empty graph of kind Main. Errors: ReadOnly, EmptyName, DuplicateName.
     auto add_graph(StringView name) -> au::ResultT<GraphId, ProjectError>;
     // A host's key for the graph: any string, "" for none. Works without decoding a lazily loaded
-    // graph. Not part of any undo history.
-    auto set_graph_key(GraphId graph, StringView key) -> bool;                // false for an invalid id
+    // graph. Not part of any undo history. False if read-only or an invalid id.
+    auto set_graph_key(GraphId graph, StringView key) -> bool;
     [[nodiscard]] auto graph_key(GraphId graph) const noexcept -> StringView; // "" if none or invalid
     // The folder a graph is listed under: "" (the root) or segments joined by '/', e.g. "A/B/C".
     // A segment is non-empty and contains no '/'. Not part of any undo history. Works without
-    // decoding a lazily loaded graph.
+    // decoding a lazily loaded graph. Errors: ReadOnly, InvalidGraph, BadFolder.
     auto set_graph_folder(GraphId graph, StringView folder) -> au::ResultT<void, ProjectError>;
-    // InvalidGraph; BadFolder for a leading or trailing '/', or "//".
+    // ReadOnly; InvalidGraph; BadFolder for a leading or trailing '/', or "//".
     [[nodiscard]] auto graph_folder(GraphId graph) const noexcept -> StringView; // "" if root or invalid
     // Graphs whose folder is exactly `folder`, in GraphId order.
     [[nodiscard]] auto graphs_in_folder(StringView folder) const -> Vec<GraphId>;
@@ -196,14 +210,14 @@ public:
     [[nodiscard]] auto function_entry(SymbolId fn) const noexcept -> NodeId;
     [[nodiscard]] auto function_return(SymbolId fn) const noexcept -> NodeId;
 
-    // Creates the symbol and its graph as described above. Checks, in order: EmptyName,
-    // DuplicateName, DuplicateParam, InvalidPinType, TooManyPins; each check covers inputs and
-    // outputs before the next one runs. Empty parameter names are allowed but count as names for
+    // Creates the symbol and its graph as described above. Checks ReadOnly first, then in order:
+    // EmptyName, DuplicateName, DuplicateParam, InvalidPinType, TooManyPins; each check covers inputs
+    // and outputs before the next one runs. Empty parameter names are allowed but count as names for
     // DuplicateParam.
     auto add_function(StringView name, const Signature &signature) -> au::ResultT<SymbolId, ProjectError>;
 
     // Adds a call node for `fn` with its top-left corner at (x, y) and records the call site.
-    // Errors: InvalidGraph, then InvalidSymbol.
+    // Errors: ReadOnly, InvalidGraph, InvalidSymbol.
     auto add_call(GraphId graph, SymbolId fn, f32 x, f32 y) -> au::ResultT<NodeId, ProjectError>;
 
     // Call nodes of `fn` that are Live or Collapsed (inside a collapsed group), in the order they
@@ -212,13 +226,13 @@ public:
     [[nodiscard]] auto find_usages(SymbolId fn) const -> Vec<CallSite>;
 
     // Renames the function, its graph, its Entry node and all its call nodes (removed ones too, so
-    // a restore shows the new name). Errors: InvalidSymbol, EmptyName, DuplicateName (renaming to
-    // the current name is not an error). Returns the number of call nodes, live or removed, of the
-    // function (all of them are retitled, also when the name is unchanged).
+    // a restore shows the new name). Errors: ReadOnly, InvalidSymbol, EmptyName, DuplicateName
+    // (renaming to the current name is not an error). Returns the number of call nodes, live or
+    // removed, of the function (all of them are retitled, also when the name is unchanged).
     auto rename_function(SymbolId fn, StringView name) -> au::ResultT<u32, ProjectError>;
 
-    // Changes the function's parameters. Validates like add_function (InvalidSymbol first, then
-    // DuplicateParam, InvalidPinType, TooManyPins), then replaces the Entry, the Return and every
+    // Changes the function's parameters. Validates ReadOnly first, then like add_function
+    // (InvalidSymbol first, then DuplicateParam, InvalidPinType, TooManyPins), then replaces the Entry, the Return and every
     // live call node with a new node at the same top-left corner built from the new signature.
     // Graph by graph: first every affected node of the graph is replaced and the old one removed
     // (Graph::remove_node), collecting the live edges it hid; then each collected edge is rebuilt
@@ -234,11 +248,12 @@ public:
 
     // --- Extensions ---
     // Host data kept in the .lbp file under an owner name (see EXTN). Not part of any undo history.
-    // EmptyName if `owner` is empty; replaces an existing entry; an empty payload is allowed.
+    // ReadOnly while read-only; EmptyName if `owner` is empty; replaces an existing entry; an empty
+    // payload is allowed.
     auto set_extension(StringView owner, Span<const u8> bytes) -> au::ResultT<void, ProjectError>;
     // nullptr if `owner` has no entry.
     [[nodiscard]] auto find_extension(StringView owner) const noexcept -> const Vec<u8> *;
-    // Removes `owner`'s entry; false if there was none.
+    // Removes `owner`'s entry; false while read-only or if there was none.
     auto remove_extension(StringView owner) -> bool;
     // Extension owner names, sorted byte-wise ascending.
     [[nodiscard]] auto extension_owners() const -> Vec<String>;
@@ -261,7 +276,8 @@ public:
     // False while a lazily loaded graph is still encoded (and for an invalid id).
     [[nodiscard]] auto is_graph_loaded(GraphId id) const noexcept -> bool;
 
-    // Adds the graph of a .lbg file as a new Main-kind graph named `graph_name`. LBG pin types map
+    // Adds the graph of a .lbg file as a new Main-kind graph named `graph_name`. Fails with
+    // LbgError::ReadOnly while read-only. LBG pin types map
     // by their flags first: is_exec (bit 0) to EXEC_TYPE, is_any (bit 1) to ANY_TYPE, whatever
     // their names; any other type maps by name, added to the TypeRegistry with the file's colour
     // if missing (an existing type keeps its colour). Each node becomes a
@@ -356,5 +372,6 @@ private:
     Vec<FunctionEntry> m_functions;
     Vec<ExtensionEntry> m_extensions; // sorted byte-wise ascending by owner
     Vec<String> m_load_strings;       // the STRS table of a lazily loaded file, kept for pending graphs
+    bool m_read_only = false;
   };
 } // namespace lb
