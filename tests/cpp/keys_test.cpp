@@ -741,7 +741,7 @@ namespace
       const StringView expected_main_hdr =
           "  0 \"Main\" main\n"
           "    key \"g\\\"m\\n\"\n"
-          "    node 0 call \"Fn\" 100 50 FF2E6BD9\n"
+          "    node 0 call \"Fn\" 100 50 FF5A73E8\n"
           "      symbol 0\n"
           "      key \"call:k\"\n";
       const StringView expected_val_sub =
@@ -751,7 +751,7 @@ namespace
       const StringView expected_fn_hdr =
           "  1 \"Fn\" function 0\n"
           "    key \"g:fn\"\n"
-          "    node 0 entry \"Fn\" 0 0 FF3C9A2E\n";
+          "    node 0 entry \"Fn\" 0 0 FF8AC359\n";
 
       if (!check(sv.find(expected_main_hdr) != StringView::npos, "main graph key & call node key order") ||
           !check(sv.find(expected_val_sub) != StringView::npos, "value node key between template and value") ||

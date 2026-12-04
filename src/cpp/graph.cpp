@@ -205,7 +205,8 @@ namespace lb
       }
       else
       {
-        (void)scene.add_connector(vis_src, vis_dst, types.color(pin_type[src]));
+        (void)scene.add_connector(vis_src, vis_dst, types.color(pin_type[src]),
+                                  types.is_exec(pin_type[src]) ? iavis::BEZIER_FLAG_RAIL : 0u);
         edge_state.push_back(RecordState::Live);
         edge_is_proxy.push_back(1u);
       }
@@ -305,7 +306,11 @@ namespace lb
 
     const bool has_value = (desc.value_type != ValueType::None);
     const bool has_error = has_value && !validate_value_text(desc.value_type, desc.value);
-    u32 card_flags = 0u;
+    bool has_exec = false;
+    for (const PinSpec &pin : desc.pins)
+      has_exec = has_exec || m_types->is_exec(pin.type);
+    const NodeStyle style = resolve_node_style(desc.style, desc.kind, desc.value_type, input_count > 0u, has_exec);
+    u32 card_flags = iavis::with_card_shape(0u, static_cast<iavis::CardShape2D>(style));
     if (has_value)
       card_flags |= iavis::CARD_FLAG_RECESSED_SLOT;
     if (has_error)
@@ -340,6 +345,29 @@ namespace lb
     return node_id;
   }
 
+  auto resolve_node_style(NodeStyle style, NodeKind kind, ValueType value_type, bool has_inputs,
+                          bool has_exec) noexcept -> NodeStyle
+  {
+    if (style != NodeStyle::Auto)
+      return style;
+    switch (kind)
+    {
+    case NodeKind::Call:
+      return NodeStyle::Call;
+    case NodeKind::Entry:
+      return NodeStyle::Entry;
+    case NodeKind::Return:
+      return NodeStyle::Return;
+    case NodeKind::Group:
+      return NodeStyle::Group;
+    case NodeKind::Builtin:
+      break;
+    }
+    if (value_type != ValueType::None && !has_inputs)
+      return NodeStyle::Value;
+    return has_exec ? NodeStyle::Action : NodeStyle::Pure;
+  }
+
   auto Graph::instantiate(const NodeLibrary &library, TemplateId id, f32 x, f32 y) -> au::ResultT<NodeId, GraphError>
   {
     if (m_read_only)
@@ -358,6 +386,7 @@ namespace lb
     desc.x = x;
     desc.y = y;
     desc.template_id = id;
+    desc.style = tmpl->style;
     return add_node(desc);
   }
 
@@ -374,7 +403,8 @@ namespace lb
     const auto ends = res.unwrap();
     const PinId src = ends.first;
     const PinId dst = ends.second;
-    const EdgeId edge_id = m_scene.add_connector(src, dst, m_types->color(m_pin_type[src]));
+    const EdgeId edge_id = m_scene.add_connector(src, dst, m_types->color(m_pin_type[src]),
+                                                 m_types->is_exec(m_pin_type[src]) ? iavis::BEZIER_FLAG_RAIL : 0u);
     m_edge_state.push_back(RecordState::Live);
     m_edge_is_proxy.push_back(0u);
     ++m_live_edges;
@@ -977,7 +1007,7 @@ namespace lb
           .w = NODE_WIDTH,
           .h = compute_node_height(input_count, output_count, false),
           .header_rgba = GROUP_HEADER_RGBA,
-          .flags = 0u,
+          .flags = iavis::with_card_shape(0u, iavis::CardShape2D::Folder),
           .marker_start = marker_start,
           .marker_count = marker_count,
       });

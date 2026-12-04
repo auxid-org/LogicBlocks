@@ -30,7 +30,7 @@ else()
     FetchContent_Declare(
         IAVis
         GIT_REPOSITORY https://github.com/auxid-org/IAVis.git
-        GIT_TAG        84b98cb78ef36e8d730548f6cb231def41a68cd5
+        GIT_TAG        0c0e3acb5604bf1eb0dd60a740717a5b4cd9e915
         OVERRIDE_FIND_PACKAGE
     )
     FetchContent_MakeAvailable(IAVis)

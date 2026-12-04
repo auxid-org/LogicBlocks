@@ -470,6 +470,8 @@ namespace lb
         desc.x = ln.x;
         desc.y = ln.y;
         desc.template_id = tid;
+        if (const NodeTemplate *tmpl = library.get(tid))
+          desc.style = tmpl->style;
         desc.kind = static_cast<NodeKind>(ln.kind);
         desc.symbol = ln.symbol;
 

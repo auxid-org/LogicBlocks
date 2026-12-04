@@ -85,6 +85,23 @@ export namespace lb
     Group,   // the proxy card of a collapsed group (never saved)
   };
 
+  // How a node's card looks: its outline and how it shows its header colour. Each style is one
+  // iavis::CardShape2D (same value). Auto picks one from the node itself (see Graph::add_node).
+  // A style is not saved: on load it comes from the node's template, or Auto.
+  enum class NodeStyle : u8
+  {
+    Action = 0,  // does something in the control flow: Panel (accent spine on the left)
+    Pure = 1,    // computes outputs from inputs, no control flow: Soft (tinted, round corners)
+    Control = 2, // branches or loops: Chamfer (cut corners, accent rule on top)
+    Value = 3,   // a literal: Tag (points toward its output)
+    Call = 4,    // calls a function: Subroutine (rules inside both side edges)
+    Entry = 5,   // a function's entry: RoundLeft
+    Return = 6,  // a function's return: RoundRight
+    Group = 7,   // a collapsed group's proxy: Folder
+    Note = 8,    // text with no logic of its own: Note (folded corner)
+    Auto = 255,
+  };
+
   // Node layout (world units). A node is NODE_WIDTH wide; its height is computed by compute_node_height.
   inline constexpr f32 NODE_WIDTH = 180.0f;
   inline constexpr f32 NODE_HEADER_HEIGHT = 30.0f;

@@ -13,6 +13,7 @@ set(SRC_FILES
     "cpp/lbg_test.cpp"
     "cpp/stress_test.cpp"
     "cpp/group_test.cpp"
+    "cpp/style_test.cpp"
     "cpp/extension_test.cpp"
     "cpp/keys_test.cpp"
     "cpp/folders_test.cpp"
