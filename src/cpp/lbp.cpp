@@ -1790,6 +1790,7 @@ namespace lb
     auto g = au::memory::make_box<Graph>(m_types);
     decode_block_into_graph(*g, m_library, strings, ph.node_count, ph.pin_count, ph.edge_count, blk, grup_entry,
                             keys_entry);
+    g->set_read_only(m_read_only);
     ge.graph = std::move(g);
     ge.pending = Vec<u8>{};
     ge.pending_groups = Vec<u8>{};

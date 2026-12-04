@@ -248,8 +248,21 @@ namespace lb
     m_scene.finalize();
   }
 
+  auto Graph::set_read_only(bool on) -> void
+  {
+    m_read_only = on;
+  }
+
+  auto Graph::is_read_only() const noexcept -> bool
+  {
+    return m_read_only;
+  }
+
   auto Graph::add_node(const NodeDesc &desc) -> au::ResultT<NodeId, GraphError>
   {
+    if (m_read_only)
+      return au::fail(GraphError::ReadOnly);
+
     u32 input_count = 0u;
     u32 output_count = 0u;
     for (const PinSpec &pin : desc.pins)
@@ -357,6 +370,9 @@ namespace lb
 
   auto Graph::instantiate(const NodeLibrary &library, TemplateId id, f32 x, f32 y) -> au::ResultT<NodeId, GraphError>
   {
+    if (m_read_only)
+      return au::fail(GraphError::ReadOnly);
+
     const NodeTemplate *tmpl = library.get(id);
     if (!tmpl)
       return au::fail(GraphError::InvalidTemplate);
@@ -376,6 +392,9 @@ namespace lb
 
   auto Graph::connect(PinId a, PinId b) -> au::ResultT<EdgeId, GraphError>
   {
+    if (m_read_only)
+      return au::fail(GraphError::ReadOnly);
+
     auto res = validate_connect(m_scene, *m_types, m_pin_type, m_pin_dir, m_node_is_proxy, a, b);
     if (res.is_err())
       return au::fail(res.unwrap_err());
@@ -405,7 +424,7 @@ namespace lb
 
   auto Graph::move_node(NodeId node, f32 x, f32 y) -> bool
   {
-    if (!is_node_live(node))
+    if (m_read_only || !is_node_live(node))
       return false;
 
     const f32 old_x = m_scene.cards[node].x;
@@ -440,7 +459,7 @@ namespace lb
 
   auto Graph::remove_node(NodeId node, Vec<EdgeId> *removed_edges) -> bool
   {
-    if (!is_node_live(node) || is_proxy_node(node))
+    if (m_read_only || !is_node_live(node) || is_proxy_node(node))
       return false;
 
     Vec<EdgeId> hidden;
@@ -481,7 +500,7 @@ namespace lb
 
   auto Graph::restore_node(NodeId node) -> bool
   {
-    if (node >= node_count() || is_proxy_node(node))
+    if (m_read_only || node >= node_count() || is_proxy_node(node))
       return false;
     if (m_node_state[node] != RecordState::Removed)
       return false;
@@ -500,7 +519,7 @@ namespace lb
 
   auto Graph::remove_edge(EdgeId edge) -> bool
   {
-    if (edge >= edge_count() || is_proxy_edge(edge) || m_edge_state[edge] != RecordState::Live)
+    if (m_read_only || edge >= edge_count() || is_proxy_edge(edge) || m_edge_state[edge] != RecordState::Live)
       return false;
     if (!m_scene.hide_connector(edge))
       return false;
@@ -511,7 +530,7 @@ namespace lb
 
   auto Graph::restore_edge(EdgeId edge) -> bool
   {
-    if (edge >= edge_count() || is_proxy_edge(edge) || m_edge_state[edge] != RecordState::Removed)
+    if (m_read_only || edge >= edge_count() || is_proxy_edge(edge) || m_edge_state[edge] != RecordState::Removed)
       return false;
 
     const PinId src = edge_source(edge);
@@ -561,7 +580,7 @@ namespace lb
 
   auto Graph::set_value(NodeId node, StringView text) -> bool
   {
-    if (node >= node_count() || is_proxy_node(node) || m_node_value_type[node] == ValueType::None)
+    if (m_read_only || node >= node_count() || is_proxy_node(node) || m_node_value_type[node] == ValueType::None)
       return false;
 
     m_node_value[node] = String(text);
@@ -591,7 +610,7 @@ namespace lb
 
   auto Graph::set_node_title(NodeId node, StringView title) -> bool
   {
-    if (node >= node_count() || is_proxy_node(node))
+    if (m_read_only || node >= node_count() || is_proxy_node(node))
       return false;
     m_node_title[node] = String(title);
     return true;
@@ -599,7 +618,7 @@ namespace lb
 
   auto Graph::set_node_key(NodeId node, StringView key) -> bool
   {
-    if (node >= node_count() || is_proxy_node(node))
+    if (m_read_only || node >= node_count() || is_proxy_node(node))
       return false;
     m_node_key[node] = String(key);
     return true;
@@ -809,6 +828,9 @@ namespace lb
 
   auto Graph::add_group(Span<const NodeId> members, StringView title) -> au::ResultT<GroupId, GroupError>
   {
+    if (m_read_only)
+      return au::fail(GroupError::ReadOnly);
+
     if (members.empty())
       return au::fail(GroupError::Empty);
 
@@ -1108,7 +1130,7 @@ namespace lb
 
   auto Graph::ungroup(GroupId group) -> bool
   {
-    if (group >= m_groups.size() || m_groups[group].dissolved)
+    if (m_read_only || group >= m_groups.size() || m_groups[group].dissolved)
       return false;
     if (m_groups[group].collapsed)
       (void)expand(group);
@@ -1124,7 +1146,7 @@ namespace lb
 
   auto Graph::regroup(GroupId group) -> bool
   {
-    if (group >= m_groups.size() || !m_groups[group].dissolved)
+    if (m_read_only || group >= m_groups.size() || !m_groups[group].dissolved)
       return false;
     for (NodeId m : m_groups[group].members)
     {
@@ -1141,7 +1163,7 @@ namespace lb
 
   auto Graph::set_group_title(GroupId group, StringView title) -> bool
   {
-    if (group >= m_groups.size() || m_groups[group].dissolved)
+    if (m_read_only || group >= m_groups.size() || m_groups[group].dissolved)
       return false;
     m_groups[group].title = String(title);
     const NodeId proxy = m_groups[group].proxy;
@@ -1152,7 +1174,7 @@ namespace lb
 
   auto Graph::replace_group_member(NodeId old_member, NodeId replacement) -> bool
   {
-    if (old_member >= node_count() || replacement >= node_count())
+    if (m_read_only || old_member >= node_count() || replacement >= node_count())
       return false;
     const GroupId g = m_node_group_of[old_member];
     if (g == INVALID_GROUP || is_proxy_node(old_member))

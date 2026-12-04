@@ -120,6 +120,8 @@ namespace lb
     {
       if (m_graph->is_proxy_node(hit.node))
         return PointerTarget::Empty;
+      if (m_graph->is_read_only())
+        return PointerTarget::Pin;
       const Marker2D &m = sc.markers[hit.pin];
       m_wire = WirePreview{};
       m_wire.active = true;
@@ -152,12 +154,15 @@ namespace lb
       if (!sc.is_selected(hit.node))
         sc.select_only(hit.node);
       sc.primary = hit.node;
-      m_dragging = true;
-      m_drag_nodes = sc.selection;
-      m_drag_dx = 0.0f;
-      m_drag_dy = 0.0f;
-      m_last_x = wx;
-      m_last_y = wy;
+      if (!m_graph->is_read_only())
+      {
+        m_dragging = true;
+        m_drag_nodes = sc.selection;
+        m_drag_dx = 0.0f;
+        m_drag_dy = 0.0f;
+        m_last_x = wx;
+        m_last_y = wy;
+      }
       return PointerTarget::Node;
 
     case PointerTarget::Edge:
@@ -232,7 +237,7 @@ namespace lb
     {
       pointer_move(wx, wy);
       m_dragging = false;
-      if ((m_drag_dx != 0.0f || m_drag_dy != 0.0f) && !m_drag_nodes.empty())
+      if ((m_drag_dx != 0.0f || m_drag_dy != 0.0f) && !m_drag_nodes.empty() && !m_graph->is_read_only())
       {
         Edit edit;
         edit.kind = EditKind::MoveNodes;
@@ -281,6 +286,8 @@ namespace lb
 
   auto Editor::add_node(TemplateId id, f32 x, f32 y, NodeId wire_from) -> NodeId
   {
+    if (m_graph->is_read_only())
+      return INVALID_INDEX;
     auto res = m_graph->instantiate(*m_library, id, x, y);
     if (res.is_err())
       return INVALID_INDEX;
@@ -321,6 +328,8 @@ namespace lb
 
   auto Editor::connect(PinId a, PinId b) -> au::ResultT<EdgeId, GraphError>
   {
+    if (m_graph->is_read_only())
+      return au::fail(GraphError::ReadOnly);
     auto res = m_graph->connect(a, b);
     if (res.is_ok())
     {
@@ -364,6 +373,9 @@ namespace lb
 
   auto Editor::delete_selection() -> bool
   {
+    if (m_graph->is_read_only())
+      return false;
+
     if (m_selected_edge != INVALID_INDEX)
     {
       const EdgeId edge = m_selected_edge;
@@ -399,6 +411,9 @@ namespace lb
 
   auto Editor::set_value(NodeId node, StringView text) -> bool
   {
+    if (m_graph->is_read_only())
+      return false;
+
     if (!m_graph->is_node_live(node) || m_graph->node_value_type(node) == ValueType::None)
       return false;
 
@@ -418,6 +433,8 @@ namespace lb
 
   auto Editor::undo() -> bool
   {
+    if (m_graph->is_read_only())
+      return false;
     cancel();
     if (!m_history->undo(*m_graph))
       return false;
@@ -427,6 +444,8 @@ namespace lb
 
   auto Editor::redo() -> bool
   {
+    if (m_graph->is_read_only())
+      return false;
     cancel();
     if (!m_history->redo(*m_graph))
       return false;
@@ -438,6 +457,8 @@ namespace lb
   auto Editor::group_selection(StringView title) -> GroupId
   {
     cancel();
+    if (m_graph->is_read_only())
+      return INVALID_GROUP;
     auto &sc = m_graph->scene();
     Vec<NodeId> members;
     members.reserve(sc.selection.size());
@@ -498,13 +519,16 @@ namespace lb
     }
 
     clear_dead_state(*m_graph, m_selected_edge, m_hovered_node, m_hovered_pin);
-    m_history->push(std::move(edit));
+    if (!m_graph->is_read_only())
+      m_history->push(std::move(edit));
     return true;
   }
 
   auto Editor::ungroup(NodeId node) -> bool
   {
     cancel();
+    if (m_graph->is_read_only())
+      return false;
     if (node >= m_graph->node_count())
       return false;
 

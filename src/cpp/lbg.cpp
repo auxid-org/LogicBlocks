@@ -254,6 +254,8 @@ namespace lb
 
   auto Project::import_lbg(Span<const u8> bytes, StringView graph_name) -> au::ResultT<LbgImport, LbgError>
   {
+    if (m_read_only)
+      return au::fail(LbgError::ReadOnly);
     if (bytes.size() < sizeof(LbgHeaderDisk))
       return au::fail(LbgError::TooSmall);
 
