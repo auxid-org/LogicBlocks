@@ -46,6 +46,10 @@ namespace
       return "BadGraphs";
     case LoadError::BadFunctions:
       return "BadFunctions";
+    case LoadError::BadGroups:
+      return "BadGroups";
+    case LoadError::BadExtensions:
+      return "BadExtensions";
     }
     return "Unknown";
   }

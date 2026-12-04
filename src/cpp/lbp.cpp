@@ -70,6 +70,21 @@ namespace lb
     };
     static_assert(sizeof(LbpGraphDisk) == 48);
 
+    struct LbpExtnHeaderDisk
+    {
+      u32 count;
+      u32 reserved;
+    };
+    static_assert(sizeof(LbpExtnHeaderDisk) == 8);
+
+    struct LbpExtnEntryDisk
+    {
+      u32 owner;
+      u32 reserved;
+      u64 size;
+    };
+    static_assert(sizeof(LbpExtnEntryDisk) == 16);
+
     struct PendingHeader
     {
       u32 node_count;
@@ -81,6 +96,22 @@ namespace lb
     [[nodiscard]] auto fourcc_eq(const char a[4], const char b[4]) noexcept -> bool
     {
       return a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3];
+    }
+
+
+    [[nodiscard]] auto byte_compare(StringView a, StringView b) noexcept -> int
+    {
+      const usize n = (a.size() < b.size()) ? a.size() : b.size();
+      for (usize i = 0u; i < n; ++i)
+      {
+        const u8 ca = static_cast<u8>(a[i]);
+        const u8 cb = static_cast<u8>(b[i]);
+        if (ca != cb)
+          return (ca < cb) ? -1 : 1;
+      }
+      if (a.size() == b.size())
+        return 0;
+      return (a.size() < b.size()) ? -1 : 1;
     }
 
     constexpr auto align8(usize v) noexcept -> usize
@@ -235,10 +266,26 @@ namespace lb
         out.append(StringView(buf, static_cast<usize>(n)));
     }
 
+    auto append_u64_dec(String &out, u64 v) -> void
+    {
+      char buf[32];
+      const int n = std::snprintf(buf, sizeof(buf), "%llu", static_cast<unsigned long long>(v));
+      if (n > 0)
+        out.append(StringView(buf, static_cast<usize>(n)));
+    }
+
     auto append_hex32(String &out, u32 v) -> void
     {
       char buf[16];
       const int n = std::snprintf(buf, sizeof(buf), "%08X", static_cast<unsigned>(v));
+      if (n > 0)
+        out.append(StringView(buf, static_cast<usize>(n)));
+    }
+
+    auto append_hex64(String &out, u64 v) -> void
+    {
+      char buf[24];
+      const int n = std::snprintf(buf, sizeof(buf), "%016llX", static_cast<unsigned long long>(v));
       if (n > 0)
         out.append(StringView(buf, static_cast<usize>(n)));
     }
@@ -699,32 +746,73 @@ namespace lb
       }
     }
 
-    // 5. STRS section (now all strings have been interned)
+    // 5. Optional EXTN section (before STRS so extension owners are interned)
+    Vec<u8> extn_sec;
+    if (!m_extensions.empty())
+    {
+      const LbpExtnHeaderDisk ehdr{
+          .count = static_cast<u32>(m_extensions.size()),
+          .reserved = 0u,
+      };
+      append_bytes(extn_sec, &ehdr, sizeof(ehdr));
+
+      for (const ExtensionEntry &ext : m_extensions)
+      {
+        const StringView owner_sv = ext.owner;
+        const LbpExtnEntryDisk rec{
+            .owner = interner.intern(owner_sv),
+            .reserved = 0u,
+            .size = static_cast<u64>(ext.bytes.size()),
+        };
+        append_bytes(extn_sec, &rec, sizeof(rec));
+      }
+
+      for (usize i = 0u; i < m_extensions.size(); ++i)
+      {
+        if (i > 0u)
+        {
+          const usize padded = align8(extn_sec.size());
+          if (padded > extn_sec.size())
+            extn_sec.resize(padded, 0u);
+        }
+        const Vec<u8> &payload = m_extensions[i].bytes;
+        if (!payload.empty())
+          append_bytes(extn_sec, payload.data(), payload.size());
+      }
+    }
+
+    // 6. STRS section (now all strings have been interned)
     Vec<u8> strs_sec = interner.serialize();
 
-    const u32 sec_count = has_groups_to_save ? LBP_SECTION_COUNT_WITH_GROUPS : LBP_SECTION_COUNT;
-    const char fourccs[LBP_SECTION_COUNT_WITH_GROUPS][4] = {
-        {'S', 'T', 'R', 'S'},
-        {'T', 'Y', 'P', 'E'},
-        {'F', 'U', 'N', 'C'},
-        {'G', 'R', 'P', 'H'},
-        {'G', 'B', 'L', 'K'},
-        {'G', 'R', 'U', 'P'},
+    struct OutSection
+    {
+      char fourcc[4];
+      const Vec<u8> *data;
     };
-    const Vec<u8> *sections[LBP_SECTION_COUNT_WITH_GROUPS] = {
-        &strs_sec, &type_sec, &func_sec, &grph_sec, &gblk_sec, &grup_sec,
-    };
+    Vec<OutSection> out_sections;
+    out_sections.reserve(LBP_MAX_SECTION_COUNT);
+    out_sections.push_back({{'S', 'T', 'R', 'S'}, &strs_sec});
+    out_sections.push_back({{'T', 'Y', 'P', 'E'}, &type_sec});
+    out_sections.push_back({{'F', 'U', 'N', 'C'}, &func_sec});
+    out_sections.push_back({{'G', 'R', 'P', 'H'}, &grph_sec});
+    out_sections.push_back({{'G', 'B', 'L', 'K'}, &gblk_sec});
+    if (has_groups_to_save)
+      out_sections.push_back({{'G', 'R', 'U', 'P'}, &grup_sec});
+    if (!m_extensions.empty())
+      out_sections.push_back({{'E', 'X', 'T', 'N'}, &extn_sec});
 
+    const u32 sec_count = static_cast<u32>(out_sections.size());
     const usize dir_offset = sizeof(LbpHeader);
     const usize dir_bytes = static_cast<usize>(sec_count) * sizeof(LbpSection);
     usize cursor = align8(dir_offset + dir_bytes);
 
-    LbpSection dir[LBP_SECTION_COUNT_WITH_GROUPS]{};
+    LbpSection dir[LBP_MAX_SECTION_COUNT]{};
     for (u32 i = 0u; i < sec_count; ++i)
     {
-      const Vec<u8> &sec = *sections[i];
+      const Vec<u8> &sec = *out_sections[i].data;
       dir[i] = LbpSection{
-          .fourcc = {fourccs[i][0], fourccs[i][1], fourccs[i][2], fourccs[i][3]},
+          .fourcc = {out_sections[i].fourcc[0], out_sections[i].fourcc[1], out_sections[i].fourcc[2],
+                     out_sections[i].fourcc[3]},
           .reserved = 0u,
           .offset = static_cast<u64>(cursor),
           .size = static_cast<u64>(sec.size()),
@@ -736,7 +824,7 @@ namespace lb
     out.assign(cursor, 0u);
     for (u32 i = 0u; i < sec_count; ++i)
     {
-      const Vec<u8> &sec = *sections[i];
+      const Vec<u8> &sec = *out_sections[i].data;
       if (!sec.empty())
         AU_UNSAFE std::memcpy(out.data() + dir[i].offset, sec.data(), sec.size());
     }
@@ -773,11 +861,10 @@ namespace lb
       return au::fail(LoadError::SizeMismatch);
 
     // 2. Directory checks
-    if (hdr.section_count != LBP_SECTION_COUNT && hdr.section_count != LBP_SECTION_COUNT_WITH_GROUPS)
+    if (hdr.section_count < LBP_REQUIRED_SECTION_COUNT || hdr.section_count > LBP_MAX_SECTION_COUNT)
       return au::fail(LoadError::BadDirectory);
 
     const u32 sec_count = hdr.section_count;
-    const bool has_grup = (sec_count == LBP_SECTION_COUNT_WITH_GROUPS);
     const usize dir_offset = sizeof(LbpHeader);
     const u64 dir_bytes_u64 = static_cast<u64>(sec_count) * sizeof(LbpSection);
     if (dir_bytes_u64 > bytes.size() - dir_offset)
@@ -787,27 +874,59 @@ namespace lb
     if (lbp_hash(Span<const u8>(bytes.data() + dir_offset, dir_bytes)) != hdr.directory_hash)
       return au::fail(LoadError::BadDirectory);
 
-    LbpSection dir[LBP_SECTION_COUNT_WITH_GROUPS]{};
+    LbpSection dir[LBP_MAX_SECTION_COUNT]{};
     AU_UNSAFE std::memcpy(dir, bytes.data() + dir_offset, dir_bytes);
 
-    const char expected_fourccs[LBP_SECTION_COUNT_WITH_GROUPS][4] = {
+    const char required_fourccs[LBP_REQUIRED_SECTION_COUNT][4] = {
         {'S', 'T', 'R', 'S'},
         {'T', 'Y', 'P', 'E'},
         {'F', 'U', 'N', 'C'},
         {'G', 'R', 'P', 'H'},
         {'G', 'B', 'L', 'K'},
-        {'G', 'R', 'U', 'P'},
     };
+    const char known_optional_fourccs[2][4] = {
+        {'G', 'R', 'U', 'P'},
+        {'E', 'X', 'T', 'N'},
+    };
+    constexpr u32 OPT_NONE = ~0u;
+    u32 opt_indices[2] = {OPT_NONE, OPT_NONE};
+    u32 next_known_opt = 0u;
+
     for (u32 i = 0u; i < sec_count; ++i)
     {
-      if (!fourcc_eq(dir[i].fourcc, expected_fourccs[i]))
-        return au::fail(LoadError::BadDirectory);
+      if (i < LBP_REQUIRED_SECTION_COUNT)
+      {
+        if (!fourcc_eq(dir[i].fourcc, required_fourccs[i]))
+          return au::fail(LoadError::BadDirectory);
+      }
+      else
+      {
+        for (u32 r = 0u; r < LBP_REQUIRED_SECTION_COUNT; ++r)
+        {
+          if (fourcc_eq(dir[i].fourcc, required_fourccs[r]))
+            return au::fail(LoadError::BadDirectory);
+        }
+        for (u32 k = 0u; k < 2u; ++k)
+        {
+          if (fourcc_eq(dir[i].fourcc, known_optional_fourccs[k]))
+          {
+            if (k < next_known_opt)
+              return au::fail(LoadError::BadDirectory);
+            opt_indices[k] = i;
+            next_known_opt = k + 1u;
+            break;
+          }
+        }
+      }
       if (dir[i].offset > bytes.size() || dir[i].size > bytes.size() - dir[i].offset)
         return au::fail(LoadError::BadDirectory);
     }
 
+    const bool has_grup = (opt_indices[0] != OPT_NONE);
+    const bool has_extn = (opt_indices[1] != OPT_NONE);
+
     // 3. Section hashes
-    Span<const u8> sec_spans[LBP_SECTION_COUNT_WITH_GROUPS];
+    Span<const u8> sec_spans[LBP_MAX_SECTION_COUNT];
     for (u32 i = 0u; i < sec_count; ++i)
     {
       sec_spans[i] = Span<const u8>(bytes.data() + static_cast<usize>(dir[i].offset), static_cast<usize>(dir[i].size));
@@ -1258,11 +1377,11 @@ namespace lb
       }
     }
 
-    // 8. GRUP validation (checked last)
+    // 8. GRUP validation
     Span<const u8> grup_span;
     if (has_grup)
     {
-      grup_span = sec_spans[5];
+      grup_span = sec_spans[opt_indices[0]];
       if (grup_span.size() < 4u)
         return au::fail(LoadError::BadGroups);
       const u32 grup_graph_count = read_u32_le(grup_span.data());
@@ -1316,7 +1435,76 @@ namespace lb
         return au::fail(LoadError::BadGroups);
     }
 
-    // 9. Build the Project (validation passed completely).
+    // 9. EXTN validation & decode (checked last, after GRUP)
+    Vec<ExtensionEntry> parsed_extensions;
+    if (has_extn)
+    {
+      const Span<const u8> extn_span = sec_spans[opt_indices[1]];
+      if (extn_span.size() < sizeof(LbpExtnHeaderDisk))
+        return au::fail(LoadError::BadExtensions);
+
+      LbpExtnHeaderDisk ehdr{};
+      AU_UNSAFE std::memcpy(&ehdr, extn_span.data(), sizeof(ehdr));
+      if (ehdr.reserved != 0u)
+        return au::fail(LoadError::BadExtensions);
+
+      const u64 table_end_u64 = sizeof(LbpExtnHeaderDisk) + static_cast<u64>(ehdr.count) * sizeof(LbpExtnEntryDisk);
+      if (table_end_u64 > extn_span.size())
+        return au::fail(LoadError::BadExtensions);
+
+      parsed_extensions.reserve(ehdr.count);
+      usize pos = static_cast<usize>(table_end_u64);
+      StringView prev_owner;
+      for (u32 i = 0u; i < ehdr.count; ++i)
+      {
+        LbpExtnEntryDisk rec{};
+        AU_UNSAFE std::memcpy(
+            &rec, extn_span.data() + sizeof(LbpExtnHeaderDisk) + static_cast<usize>(i) * sizeof(LbpExtnEntryDisk),
+            sizeof(rec));
+        if (rec.reserved != 0u)
+          return au::fail(LoadError::BadExtensions);
+        if (rec.owner == 0u || rec.owner >= str_count)
+          return au::fail(LoadError::BadExtensions);
+        const StringView owner = strings[rec.owner];
+        if (owner.empty())
+          return au::fail(LoadError::BadExtensions);
+        if (i > 0u && byte_compare(prev_owner, owner) >= 0)
+          return au::fail(LoadError::BadExtensions);
+        prev_owner = owner;
+
+        if (i > 0u)
+        {
+          const usize next_pos = align8(pos);
+          if (next_pos > extn_span.size())
+            return au::fail(LoadError::BadExtensions);
+          for (usize p = pos; p < next_pos; ++p)
+          {
+            if (extn_span[p] != 0u)
+              return au::fail(LoadError::BadExtensions);
+          }
+          pos = next_pos;
+        }
+
+        if (rec.size > static_cast<u64>(extn_span.size() - pos))
+          return au::fail(LoadError::BadExtensions);
+
+        Vec<u8> payload;
+        const usize payload_size = static_cast<usize>(rec.size);
+        payload.resize(payload_size);
+        if (payload_size > 0u)
+          AU_UNSAFE std::memcpy(payload.data(), extn_span.data() + pos, payload_size);
+        pos += payload_size;
+
+        parsed_extensions.push_back(ExtensionEntry{
+            .owner = String(owner),
+            .bytes = std::move(payload),
+        });
+      }
+      if (pos != extn_span.size())
+        return au::fail(LoadError::BadExtensions);
+    }
+
+    // 10. Build the Project (validation passed completely).
     auto proj = au::memory::make_box<Project>();
     proj->m_types = TypeRegistry{};
     for (u32 i = 2u; i < type_count; ++i)
@@ -1400,6 +1588,8 @@ namespace lb
           .call_sites = std::move(pf.call_sites),
       });
     }
+
+    proj->m_extensions = std::move(parsed_extensions);
 
     return proj;
   }
@@ -1641,6 +1831,23 @@ namespace lb
           out.push_back(' ');
           append_u32_dec(out, m_dense);
         }
+        out.push_back('\n');
+      }
+    }
+
+    if (!m_extensions.empty())
+    {
+      out.append("extensions ");
+      append_u32_dec(out, static_cast<u32>(m_extensions.size()));
+      out.push_back('\n');
+      for (const ExtensionEntry &ext : m_extensions)
+      {
+        out.append("  ");
+        append_escaped_string(out, ext.owner);
+        out.push_back(' ');
+        append_u64_dec(out, static_cast<u64>(ext.bytes.size()));
+        out.push_back(' ');
+        append_hex64(out, lbp_hash(Span<const u8>(ext.bytes.data(), ext.bytes.size())));
         out.push_back('\n');
       }
     }

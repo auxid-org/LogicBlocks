@@ -484,7 +484,7 @@ namespace
       Vec<u8> bytes;
       p->save(bytes);
 
-      const usize min_size = sizeof(LbpHeader) + static_cast<usize>(LBP_SECTION_COUNT) * sizeof(LbpSection);
+      const usize min_size = sizeof(LbpHeader) + static_cast<usize>(LBP_REQUIRED_SECTION_COUNT) * sizeof(LbpSection);
       if (!check(bytes.size() >= min_size, "saved bytes >= header + directory"))
         return false;
 
@@ -492,12 +492,13 @@ namespace
       const LbpHeader hdr = read_header(span);
       if (!check(fourcc_equals(hdr.magic, LBP_MAGIC), "magic is LBP1") ||
           !check_eq(hdr.version_major, LBP_VERSION_MAJOR, "version_major == 1") ||
-          !check_eq(hdr.section_count, LBP_SECTION_COUNT, "section_count == 5") ||
+          !check_eq(hdr.version_minor, LBP_VERSION_MINOR, "version_minor == 1") ||
+          !check_eq(hdr.section_count, LBP_REQUIRED_SECTION_COUNT, "section_count == 5") ||
           !check_eq(hdr.file_size, static_cast<u64>(bytes.size()), "file_size == bytes.size()"))
         return false;
 
       const u64 expected_dir_hash =
-          lbp_hash(Span<const u8>(bytes.data() + sizeof(LbpHeader), LBP_SECTION_COUNT * sizeof(LbpSection)));
+          lbp_hash(Span<const u8>(bytes.data() + sizeof(LbpHeader), LBP_REQUIRED_SECTION_COUNT * sizeof(LbpSection)));
       if (!check_eq(hdr.directory_hash, expected_dir_hash, "directory_hash matches"))
         return false;
 
@@ -508,7 +509,7 @@ namespace
           {'G', 'R', 'P', 'H'},
           {'G', 'B', 'L', 'K'},
       };
-      for (u32 i = 0u; i < LBP_SECTION_COUNT; ++i)
+      for (u32 i = 0u; i < LBP_REQUIRED_SECTION_COUNT; ++i)
       {
         const LbpSection sec = read_section(span, i);
         if (!check(fourcc_equals(sec.fourcc, expected_fourccs[i]), "section fourcc in order") ||
@@ -832,7 +833,7 @@ namespace
       auto p = build_small_project_for_errors();
       Vec<u8> base;
       p->save(base);
-      if (!check(base.size() >= sizeof(LbpHeader) + LBP_SECTION_COUNT * sizeof(LbpSection), "valid save"))
+      if (!check(base.size() >= sizeof(LbpHeader) + LBP_REQUIRED_SECTION_COUNT * sizeof(LbpSection), "valid save"))
         return false;
 
       // 1. section_count == 4
@@ -891,7 +892,7 @@ namespace
       auto p = build_small_project_for_errors();
       Vec<u8> base;
       p->save(base);
-      if (!check(base.size() >= sizeof(LbpHeader) + LBP_SECTION_COUNT * sizeof(LbpSection), "valid save"))
+      if (!check(base.size() >= sizeof(LbpHeader) + LBP_REQUIRED_SECTION_COUNT * sizeof(LbpSection), "valid save"))
         return false;
 
       // 1. flip a byte inside GBLK without fixing hashes
@@ -934,7 +935,7 @@ namespace
       auto p = build_small_project_for_errors();
       Vec<u8> bytes;
       p->save(bytes);
-      if (!check(bytes.size() >= sizeof(LbpHeader) + LBP_SECTION_COUNT * sizeof(LbpSection), "valid save"))
+      if (!check(bytes.size() >= sizeof(LbpHeader) + LBP_REQUIRED_SECTION_COUNT * sizeof(LbpSection), "valid save"))
         return false;
 
       const LbpSection strs = read_section(Span<const u8>(bytes.data(), bytes.size()), 0u);
@@ -954,7 +955,7 @@ namespace
       auto p = build_small_project_for_errors();
       Vec<u8> bytes;
       p->save(bytes);
-      if (!check(bytes.size() >= sizeof(LbpHeader) + LBP_SECTION_COUNT * sizeof(LbpSection), "valid save"))
+      if (!check(bytes.size() >= sizeof(LbpHeader) + LBP_REQUIRED_SECTION_COUNT * sizeof(LbpSection), "valid save"))
         return false;
 
       const Span<const u8> span(bytes.data(), bytes.size());
@@ -988,7 +989,7 @@ namespace
       auto p = build_small_project_for_errors();
       Vec<u8> base;
       p->save(base);
-      if (!check(base.size() >= sizeof(LbpHeader) + LBP_SECTION_COUNT * sizeof(LbpSection), "valid save"))
+      if (!check(base.size() >= sizeof(LbpHeader) + LBP_REQUIRED_SECTION_COUNT * sizeof(LbpSection), "valid save"))
         return false;
 
       // 1. pin with type id 99
@@ -1086,7 +1087,7 @@ namespace
 
       Vec<u8> bytes;
       p.save(bytes);
-      if (!check(bytes.size() >= sizeof(LbpHeader) + LBP_SECTION_COUNT * sizeof(LbpSection), "valid save"))
+      if (!check(bytes.size() >= sizeof(LbpHeader) + LBP_REQUIRED_SECTION_COUNT * sizeof(LbpSection), "valid save"))
         return false;
       const LbpSection func = read_section(Span<const u8>(bytes.data(), bytes.size()), 2u);
       if (!check(func.offset + func.size <= bytes.size() && func.size >= 4u + 28u, "FUNC has function 0"))
@@ -1121,15 +1122,15 @@ namespace
     static auto build_with_grup_section(const Vec<u8> &base_5, Span<const u32> grup_words, const char fourcc[4])
         -> Vec<u8>
     {
-      const usize old_dir_end = sizeof(LbpHeader) + LBP_SECTION_COUNT * sizeof(LbpSection);
-      const usize new_dir_end = sizeof(LbpHeader) + LBP_SECTION_COUNT_WITH_GROUPS * sizeof(LbpSection);
+      const usize old_dir_end = sizeof(LbpHeader) + LBP_REQUIRED_SECTION_COUNT * sizeof(LbpSection);
+      const usize new_dir_end = sizeof(LbpHeader) + (LBP_REQUIRED_SECTION_COUNT + 1u) * sizeof(LbpSection);
       const usize payload_bytes = base_5.size() - old_dir_end;
 
       Vec<u8> out(new_dir_end + payload_bytes, 0u);
       AU_UNSAFE std::memcpy(out.data(), base_5.data(), sizeof(LbpHeader));
       AU_UNSAFE std::memcpy(out.data() + new_dir_end, base_5.data() + old_dir_end, payload_bytes);
 
-      for (u32 i = 0u; i < LBP_SECTION_COUNT; ++i)
+      for (u32 i = 0u; i < LBP_REQUIRED_SECTION_COUNT; ++i)
       {
         LbpSection sec = read_section(Span<const u8>(base_5.data(), base_5.size()), i);
         sec.offset += sizeof(LbpSection);
@@ -1155,10 +1156,10 @@ namespace
       grup_sec.offset = grup_off;
       grup_sec.size = grup_size;
       grup_sec.hash = lbp_hash(Span<const u8>(out.data() + grup_off, static_cast<usize>(grup_size)));
-      write_section(out, LBP_SECTION_COUNT, grup_sec);
+      write_section(out, LBP_REQUIRED_SECTION_COUNT, grup_sec);
 
       LbpHeader hdr = read_header(Span<const u8>(out.data(), out.size()));
-      hdr.section_count = LBP_SECTION_COUNT_WITH_GROUPS;
+      hdr.section_count = LBP_REQUIRED_SECTION_COUNT + 1u;
       hdr.file_size = static_cast<u64>(out.size());
       write_header(out, hdr);
       recompute_dir_hash(out);
@@ -1175,7 +1176,7 @@ namespace
       if (!check(bytes_plain_1.size() >= sizeof(LbpHeader), "plain save non-empty"))
         return false;
       const LbpHeader hdr1 = read_header(Span<const u8>(bytes_plain_1.data(), bytes_plain_1.size()));
-      if (!check_eq(hdr1.section_count, LBP_SECTION_COUNT, "no groups -> section_count 5") ||
+      if (!check_eq(hdr1.section_count, LBP_REQUIRED_SECTION_COUNT, "no groups -> section_count 5") ||
           !check_bytes_eq(Span<const u8>(bytes_plain_2.data(), bytes_plain_2.size()),
                           Span<const u8>(bytes_plain_1.data(), bytes_plain_1.size()), "save twice byte-identical"))
         return false;
@@ -1195,7 +1196,7 @@ namespace
       if (!check(bytes_dissolved.size() >= sizeof(LbpHeader), "dissolved save non-empty"))
         return false;
       const LbpHeader hdr_d = read_header(Span<const u8>(bytes_dissolved.data(), bytes_dissolved.size()));
-      return check_eq(hdr_d.section_count, LBP_SECTION_COUNT, "dissolved group -> section_count 5") &&
+      return check_eq(hdr_d.section_count, LBP_REQUIRED_SECTION_COUNT, "dissolved group -> section_count 5") &&
              check_bytes_eq(Span<const u8>(bytes_dissolved.data(), bytes_dissolved.size()),
                             Span<const u8>(bytes_plain_1.data(), bytes_plain_1.size()),
                             "dissolved group bytes match project without group");
@@ -1245,13 +1246,13 @@ namespace
       Vec<u8> bytes_orig;
       orig.save(bytes_orig);
       const String text_orig = orig.to_text();
-      if (!check(bytes_orig.size() >= sizeof(LbpHeader) + LBP_SECTION_COUNT_WITH_GROUPS * sizeof(LbpSection),
+      if (!check(bytes_orig.size() >= sizeof(LbpHeader) + (LBP_REQUIRED_SECTION_COUNT + 1u) * sizeof(LbpSection),
                  "saved with 6 sections"))
         return false;
 
       const LbpHeader hdr = read_header(Span<const u8>(bytes_orig.data(), bytes_orig.size()));
       const LbpSection last_sec = read_section(Span<const u8>(bytes_orig.data(), bytes_orig.size()), 5u);
-      if (!check_eq(hdr.section_count, LBP_SECTION_COUNT_WITH_GROUPS, "section_count == 6") ||
+      if (!check_eq(hdr.section_count, LBP_REQUIRED_SECTION_COUNT + 1u, "section_count == 6") ||
           !check(fourcc_equals(last_sec.fourcc, "GRUP"), "last section fourcc == GRUP"))
         return false;
 
@@ -1394,7 +1395,7 @@ namespace
       auto p = build_small_project_for_errors();
       Vec<u8> base;
       p->save(base);
-      if (!check(base.size() >= sizeof(LbpHeader) + LBP_SECTION_COUNT * sizeof(LbpSection), "valid save"))
+      if (!check(base.size() >= sizeof(LbpHeader) + LBP_REQUIRED_SECTION_COUNT * sizeof(LbpSection), "valid save"))
         return false;
 
       // Graph 0 has 3 nodes (0, 1, 2); Graph 1 has 2 nodes (0, 1). String 0 is "".
@@ -1451,14 +1452,14 @@ namespace
       auto p = build_small_project_for_errors();
       Vec<u8> base;
       p->save(base);
-      if (!check(base.size() >= sizeof(LbpHeader) + LBP_SECTION_COUNT * sizeof(LbpSection), "valid save"))
+      if (!check(base.size() >= sizeof(LbpHeader) + LBP_REQUIRED_SECTION_COUNT * sizeof(LbpSection), "valid save"))
         return false;
 
       const Vec<u32> words = {2u, 1u, 0u, 0u, 1u, 0u, 0u};
-      const Vec<u8> bytes = build_with_grup_section(base, Span<const u32>(words.data(), words.size()), "XXXX");
+      const Vec<u8> bytes = build_with_grup_section(base, Span<const u32>(words.data(), words.size()), "STRS");
       auto r = Project::load(Span<const u8>(bytes.data(), bytes.size()));
       return check(r.is_err() && r.unwrap_err() == LoadError::BadDirectory,
-                   "section_count 6 with 6th fourcc != GRUP -> BadDirectory");
+                   "section_count 6 with required fourcc STRS after GBLK -> BadDirectory");
     }
 
     auto error_bad_graphs_group_kind() -> bool
@@ -1466,7 +1467,7 @@ namespace
       auto p = build_small_project_for_errors();
       Vec<u8> bytes;
       p->save(bytes);
-      if (!check(bytes.size() >= sizeof(LbpHeader) + LBP_SECTION_COUNT * sizeof(LbpSection), "valid save"))
+      if (!check(bytes.size() >= sizeof(LbpHeader) + LBP_REQUIRED_SECTION_COUNT * sizeof(LbpSection), "valid save"))
         return false;
 
       const Span<const u8> span(bytes.data(), bytes.size());
