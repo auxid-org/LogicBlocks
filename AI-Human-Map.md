@@ -10,7 +10,7 @@ This file records which parts of LogicBlocks were written by people and which by
 | --- | --- | --- | --- | --- | --- | --- |
 | Whole repository, 20,776 lines | **6.2%** | 8.3% | 0.0% | 11.4% | 74.1% | **93.8%** |
 | Library only, 7,660 lines | **1.8%** | 11.6% | 0.0% | 13.4% | 73.2% | **98.2%** |
-| AI commits | | 24 | 2 | 2 | 17 | 45 |
+| AI commits | | 25 | 2 | 2 | 17 | 46 |
 
 The first commit marked as AI is from 2026-12-03. Percentages are rounded and may not add up to exactly 100.
 
@@ -23,11 +23,11 @@ These numbers follow moved and copied lines back to their source. Without that, 
 | Library | 7,660 | 135 (1.8%) | 892 (11.6%) | 0 (0.0%) | 1,023 (13.4%) | 5,610 (73.2%) | 0 of 27 |
 | WebAssembly entry | 291 | 75 (25.8%) | 51 (17.5%) | 0 (0.0%) | 0 (0.0%) | 165 (56.7%) | 0 of 1 |
 | Examples | 1,200 | 450 (37.5%) | 95 (7.9%) | 0 (0.0%) | 0 (0.0%) | 655 (54.6%) | 9 of 14 |
-| Tests | 10,314 | 120 (1.2%) | 197 (1.9%) | 0 (0.0%) | 1,341 (13.0%) | 8,656 (83.9%) | 0 of 18 |
+| Tests | 10,314 | 120 (1.2%) | 199 (1.9%) | 0 (0.0%) | 1,341 (13.0%) | 8,654 (83.9%) | 0 of 18 |
 | Build files and presets | 418 | 340 (81.3%) | 18 (4.3%) | 0 (0.0%) | 11 (2.6%) | 49 (11.7%) | 1 of 7 |
 | CI, tools and config | 812 | 163 (20.1%) | 383 (47.2%) | 0 (0.0%) | 0 (0.0%) | 266 (32.8%) | 6 of 10 |
 | README and docs | 81 | 0 (0.0%) | 81 (100.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 of 1 |
-| **Total** | 20,776 | 1,283 (6.2%) | 1,717 (8.3%) | 0 (0.0%) | 2,375 (11.4%) | 15,401 (74.1%) | 16 of 78 |
+| **Total** | 20,776 | 1,283 (6.2%) | 1,719 (8.3%) | 0 (0.0%) | 2,375 (11.4%) | 15,399 (74.1%) | 16 of 78 |
 
 ## Files with AI-written lines
 
@@ -85,7 +85,7 @@ Each count is the number of lines that survive today. The few human lines in fil
 | [tests/cpp/demo_test.cpp](tests/cpp/demo_test.cpp) | 578 | 6 (1%) | 0 | 0 | 9 | 563 |
 | [tests/cpp/editor_test.cpp](tests/cpp/editor_test.cpp) | 719 | 6 (1%) | 3 | 0 | 55 | 655 |
 | [tests/cpp/extension_test.cpp](tests/cpp/extension_test.cpp) | 887 | 6 (1%) | 0 | 0 | 5 | 876 |
-| [tests/cpp/folders_test.cpp](tests/cpp/folders_test.cpp) | 604 | 6 (1%) | 0 | 0 | 5 | 593 |
+| [tests/cpp/folders_test.cpp](tests/cpp/folders_test.cpp) | 604 | 6 (1%) | 2 | 0 | 5 | 591 |
 | [tests/cpp/graph_test.cpp](tests/cpp/graph_test.cpp) | 756 | 6 (1%) | 0 | 0 | 606 | 144 |
 | [tests/cpp/group_test.cpp](tests/cpp/group_test.cpp) | 951 | 6 (1%) | 0 | 0 | 9 | 936 |
 | [tests/cpp/history_test.cpp](tests/cpp/history_test.cpp) | 458 | 6 (1%) | 0 | 0 | 37 | 415 |
@@ -147,6 +147,7 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
+| `8cd591d` | 2026-12-05 | Claude Opus 5.5 | Claude | [TEST]: Use The New Header Colours In The Folders Test |
 | `bfeec01` | 2026-12-05 | Claude Opus 5.5 | Claude | [TEST]: Expect The New Call And Entry Colours In The Keys Tests |
 | `a5e9320` | 2026-12-05 | Claude Opus 5.5 + Gemini 4 Hydrogen | Claude | [SRC]: Add Graph Folders |
 | `23e113e` | 2026-12-05 | Claude Opus 5.5 | Claude | [DEPS]: Pin IAVis To The Card Shapes Merge (auxid-org/IAVis#12) |
