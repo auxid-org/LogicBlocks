@@ -30,6 +30,7 @@ export namespace lb
     Vec<PinSpec> pins;
     ValueType value_type = ValueType::None;
     String default_value; // must pass validate_value_text(value_type, ...)
+    NodeStyle style = NodeStyle::Auto;
   };
 
   enum class LibraryError : u8
@@ -69,6 +70,7 @@ private:
   //   "Cast"           in "In:any";  out "Boolean:boolean", "Integer:integer", "Float:float", "String:string"
   //   "Concat Strings" in "A:string", "B:string";  out "Result:string"
   //   "If-Else"        in ":exec", "Condition:boolean";  out "True:exec", "False:exec"
+  //   (If-Else and the two loops have style Control; the rest are Auto)
   //   "For Loop"       in ":exec", "First Index:integer", "Last Index:integer", "Step:integer";
   //                    out "Loop Body:exec", "Index:integer", "Completed:exec"
   //   "While Loop"     in ":exec", "Condition:boolean";  out "Loop Body:exec", "Completed:exec"

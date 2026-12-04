@@ -79,6 +79,9 @@ namespace lb
 
   auto add_builtin_templates(NodeLibrary &library, TypeRegistry &types) -> void
   {
+    // Category colours: pure operations sky blue, control flow orchid.
+    const u32 PURE_RGBA = pack_rgba8(0x5A, 0xA9, 0xE6, 0xFFu);
+    const u32 CONTROL_RGBA = pack_rgba8(0xC7, 0x7D, 0xDB, 0xFFu);
     const PinTypeId t_bool = types.add("boolean");
     const PinTypeId t_int = types.add("integer");
     const PinTypeId t_flt = types.add("float");
@@ -123,7 +126,7 @@ namespace lb
     {
       NodeTemplate t;
       t.name = "Cast";
-      t.header_rgba = pack_rgba8(0x63, 0x66, 0xF1, 0xFFu);
+      t.header_rgba = PURE_RGBA;
       t.pins.push_back({"In", ANY_TYPE, PinDirection::Input});
       t.pins.push_back({"Boolean", t_bool, PinDirection::Output});
       t.pins.push_back({"Integer", t_int, PinDirection::Output});
@@ -134,7 +137,7 @@ namespace lb
     {
       NodeTemplate t;
       t.name = "Concat Strings";
-      t.header_rgba = pack_rgba8(0x14, 0xB8, 0xA6, 0xFFu);
+      t.header_rgba = PURE_RGBA;
       t.pins.push_back({"A", t_str, PinDirection::Input});
       t.pins.push_back({"B", t_str, PinDirection::Input});
       t.pins.push_back({"Result", t_str, PinDirection::Output});
@@ -143,7 +146,8 @@ namespace lb
     {
       NodeTemplate t;
       t.name = "If-Else";
-      t.header_rgba = pack_rgba8(0x3B, 0x82, 0xF6, 0xFFu);
+      t.header_rgba = CONTROL_RGBA;
+      t.style = NodeStyle::Control;
       t.pins.push_back({"", EXEC_TYPE, PinDirection::Input});
       t.pins.push_back({"Condition", t_bool, PinDirection::Input});
       t.pins.push_back({"True", EXEC_TYPE, PinDirection::Output});
@@ -153,7 +157,8 @@ namespace lb
     {
       NodeTemplate t;
       t.name = "For Loop";
-      t.header_rgba = pack_rgba8(0x8B, 0x5C, 0xF6, 0xFFu);
+      t.header_rgba = CONTROL_RGBA;
+      t.style = NodeStyle::Control;
       t.pins.push_back({"", EXEC_TYPE, PinDirection::Input});
       t.pins.push_back({"First Index", t_int, PinDirection::Input});
       t.pins.push_back({"Last Index", t_int, PinDirection::Input});
@@ -166,7 +171,8 @@ namespace lb
     {
       NodeTemplate t;
       t.name = "While Loop";
-      t.header_rgba = pack_rgba8(0x10, 0xB9, 0x81, 0xFFu);
+      t.header_rgba = CONTROL_RGBA;
+      t.style = NodeStyle::Control;
       t.pins.push_back({"", EXEC_TYPE, PinDirection::Input});
       t.pins.push_back({"Condition", t_bool, PinDirection::Input});
       t.pins.push_back({"Loop Body", EXEC_TYPE, PinDirection::Output});

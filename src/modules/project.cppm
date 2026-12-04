@@ -125,9 +125,9 @@ export namespace lb
 
   inline constexpr GraphId MAIN_GRAPH = 0u;
   inline constexpr f32 RETURN_NODE_OFFSET_X = 600.0f;
-  inline constexpr u32 CALL_HEADER_RGBA = 0xFF2E6BD9u;   // ABGR packed like pack_rgba8
-  inline constexpr u32 ENTRY_HEADER_RGBA = 0xFF3C9A2Eu;
-  inline constexpr u32 RETURN_HEADER_RGBA = 0xFF2E3CC2u;
+  inline constexpr u32 CALL_HEADER_RGBA = 0xFF5A73E8u;   // ABGR packed like pack_rgba8: #E8735A
+  inline constexpr u32 ENTRY_HEADER_RGBA = 0xFF8AC359u;  // #59C38A
+  inline constexpr u32 RETURN_HEADER_RGBA = 0xFF7E60D9u; // #D9607E
 
   // A LogicBlocks project: the types and node library shared by all its graphs, its function
   // symbols, and the graphs themselves. Graph 0 is the main graph, named "Main".
