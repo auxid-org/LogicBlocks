@@ -69,8 +69,9 @@ export namespace lb
     BadMagic,           // not "LBP1"
     UnsupportedVersion, // version_major != LBP_VERSION_MAJOR
     SizeMismatch,       // header file_size != buffer size
-    BadDirectory,       // section_count, directory bounds or hash, a fourcc, the order (a 6th
-                        // section must be GRUP), or a section out of bounds
+    BadDirectory,       // section_count outside [5, 16], directory bounds or hash, a required section missing /
+                        // out of order / repeated after GBLK, known optional sections out of order or
+                        // repeated, or a section out of bounds
     BadHash,            // a section's or a graph block's hash does not match
     BadStrings,         // STRS: count 0, counts exceed the section, ends decrease, the last end is not the data
                         // size, or string 0 is not ""
@@ -85,7 +86,10 @@ export namespace lb
                         // (as add_function / add_call would build them)
     BadGroups,          // GRUP: bad counts, a graph count other than the GRPH count, a bad title string,
                         // a member id out of range or listed twice, a node in two groups, an empty group,
-                        // or a collapsed value other than 0 / 1 (checked last)
+                        // or a collapsed value other than 0 / 1
+    BadExtensions,      // EXTN: truncated header or entry table, nonzero reserved field, bad / zero /
+                        // unsorted / duplicate owner string, nonzero padding between payloads, or a
+                        // payload out of bounds / section size not ending at the last payload (checked last)
   };
 
   // Why import_lbg() rejected a .lbg file (the single-graph LBG1 format of earlier LogicBlocks builds).
@@ -207,6 +211,17 @@ public:
     // Graph histories that refer to replaced nodes are the caller's to clear (see SignatureChange::graphs).
     auto set_signature(SymbolId fn, const Signature &signature) -> au::ResultT<SignatureChange, ProjectError>;
 
+    // --- Extensions ---
+    // Host data kept in the .lbp file under an owner name (see EXTN). Not part of any undo history.
+    // EmptyName if `owner` is empty; replaces an existing entry; an empty payload is allowed.
+    auto set_extension(StringView owner, Span<const u8> bytes) -> au::ResultT<void, ProjectError>;
+    // nullptr if `owner` has no entry.
+    [[nodiscard]] auto find_extension(StringView owner) const noexcept -> const Vec<u8> *;
+    // Removes `owner`'s entry; false if there was none.
+    auto remove_extension(StringView owner) -> bool;
+    // Extension owner names, sorted byte-wise ascending.
+    [[nodiscard]] auto extension_owners() const -> Vec<String>;
+
     // --- Persistence ---
     // Replaces `out` with the project as a .lbp file (see logicblocks.lbp_format), loading any
     // pending graph first. Only live nodes and edges are written, renumbered densely in order.
@@ -217,7 +232,7 @@ public:
     // their encoded block and are decoded on first use (see graph()); otherwise all are decoded
     // now. Each decoded graph's scene is finalized. Undo histories, views and selection start empty.
     // A graph's saved groups (GRUP) are added, and the collapsed ones collapsed, when that graph
-    // is decoded, before its scene is finalized.
+    // is decoded, before its scene is finalized. Extensions (EXTN) are read eagerly even with `lazy`.
     static auto load(Span<const u8> bytes, bool lazy = true) -> au::ResultT<au::memory::Box<Project>, LoadError>;
 
     // False while a lazily loaded graph is still encoded (and for an invalid id).
@@ -260,6 +275,10 @@ public:
     // if expanded); proxy nodes and edges, Removed records and dissolved groups are not. Group ids
     // are dense over the listed groups; members list the dense ids of their non-Removed members,
     // and a group left with none is not listed.
+    // If the project has extensions, appends at the very end (omitted when there are none):
+    //   extensions <count>
+    //     "<owner>" <size> <FNV-1a 64 of the payload as 16 uppercase hex digits>
+    // one line per extension, in byte-wise ascending owner order.
     [[nodiscard]] auto to_text() -> String;
 
     ~Project() = default;
@@ -293,10 +312,19 @@ private:
       Vec<CallSite> call_sites; // every call node ever added, live or removed
     };
 
+    struct ExtensionEntry
+    {
+      String owner;
+      Vec<u8> bytes;
+    };
+
+    [[nodiscard]] auto find_extension_slot(StringView owner, bool &out_found) const noexcept -> usize;
+
     TypeRegistry m_types;
     NodeLibrary m_library;
     Vec<GraphEntry> m_graphs;
     Vec<FunctionEntry> m_functions;
-    Vec<String> m_load_strings; // the STRS table of a lazily loaded file, kept for pending graphs
+    Vec<ExtensionEntry> m_extensions; // sorted byte-wise ascending by owner
+    Vec<String> m_load_strings;       // the STRS table of a lazily loaded file, kept for pending graphs
   };
 } // namespace lb

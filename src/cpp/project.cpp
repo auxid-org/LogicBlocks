@@ -9,7 +9,10 @@
 
 module;
 
+#include <auxid/macros.hpp>
+
 #include <algorithm>
+#include <cstring>
 #include <utility>
 
 module logicblocks.project;
@@ -18,6 +21,21 @@ namespace lb
 {
   namespace
   {
+    [[nodiscard]] auto byte_compare(StringView a, StringView b) noexcept -> int
+    {
+      const usize n = (a.size() < b.size()) ? a.size() : b.size();
+      for (usize i = 0u; i < n; ++i)
+      {
+        const u8 ca = static_cast<u8>(a[i]);
+        const u8 cb = static_cast<u8>(b[i]);
+        if (ca != cb)
+          return (ca < cb) ? -1 : 1;
+      }
+      if (a.size() == b.size())
+        return 0;
+      return (a.size() < b.size()) ? -1 : 1;
+    }
+
     struct ReplacedNode
     {
       NodeId old_node = INVALID_INDEX;
@@ -533,5 +551,70 @@ namespace lb
 
     fn_entry.signature = signature;
     return change;
+  }
+
+  auto Project::find_extension_slot(StringView owner, bool &out_found) const noexcept -> usize
+  {
+    const auto it = std::lower_bound(m_extensions.begin(), m_extensions.end(), owner,
+                                     [](const ExtensionEntry &e, StringView key) noexcept
+                                     {
+                                       return byte_compare(e.owner, key) < 0;
+                                     });
+    const usize idx = static_cast<usize>(it - m_extensions.begin());
+    out_found = (idx < m_extensions.size() && byte_compare(m_extensions[idx].owner, owner) == 0);
+    return idx;
+  }
+
+  auto Project::set_extension(StringView owner, Span<const u8> bytes) -> au::ResultT<void, ProjectError>
+  {
+    if (owner.empty())
+      return au::fail(ProjectError::EmptyName);
+
+    Vec<u8> copy;
+    copy.resize(bytes.size());
+    if (!bytes.empty())
+      AU_UNSAFE std::memcpy(copy.data(), bytes.data(), bytes.size());
+
+    bool found = false;
+    const usize idx = find_extension_slot(owner, found);
+    if (found)
+    {
+      m_extensions[idx].bytes = std::move(copy);
+      return {};
+    }
+
+    m_extensions.insert(m_extensions.begin() + static_cast<Vec<ExtensionEntry>::difference_type>(idx),
+                        ExtensionEntry{.owner = String(owner), .bytes = std::move(copy)});
+    return {};
+  }
+
+  auto Project::find_extension(StringView owner) const noexcept -> const Vec<u8> *
+  {
+    if (owner.empty())
+      return nullptr;
+    bool found = false;
+    const usize idx = find_extension_slot(owner, found);
+    return found ? &m_extensions[idx].bytes : nullptr;
+  }
+
+  auto Project::remove_extension(StringView owner) -> bool
+  {
+    if (owner.empty())
+      return false;
+    bool found = false;
+    const usize idx = find_extension_slot(owner, found);
+    if (!found)
+      return false;
+    m_extensions.erase(m_extensions.begin() + static_cast<Vec<ExtensionEntry>::difference_type>(idx));
+    return true;
+  }
+
+  auto Project::extension_owners() const -> Vec<String>
+  {
+    Vec<String> out;
+    out.reserve(m_extensions.size());
+    for (const ExtensionEntry &entry : m_extensions)
+      out.push_back(entry.owner);
+    return out;
   }
 } // namespace lb
