@@ -40,6 +40,7 @@ export namespace lb
     InvalidPinType,      // a pin's type is not valid in the TypeRegistry given to add()
     TooManyPins,         // more than MAX_PINS_PER_SIDE inputs or outputs
     InvalidDefaultValue, // default_value fails validate_value_text
+    ReadOnly,            // Project::add_template() while the project is read-only
   };
 
   // The node definitions available to a project, looked up by id or by (case-sensitive) name.
