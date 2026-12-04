@@ -11,15 +11,29 @@ export module logicblocks.lbp_format;
 
 import logicblocks.types;
 
-// The .lbp file format, version 1. Everything is little-endian. Offsets are from the start of the
-// file. The writer pads every section to a multiple of 8 bytes with zeros; readers check bounds,
-// not alignment.
+// The .lbp file format, version 1 (1.1). Everything is little-endian. Offsets are from the start
+// of the file. The writer pads every section to a multiple of 8 bytes with zeros; readers check
+// bounds, not alignment.
 //
 //   LbpHeader          64 bytes
-//   LbpSection[n]      section directory, n = header.section_count
+//   LbpSection[n]      section directory, n = header.section_count in [5, 16]
 //   sections           in directory order, each hashed with lbp_hash (FNV-1a 64) over its bytes
 //
-// Sections (each exactly once, in this order):
+// Directory rules:
+//   The five required sections STRS, TYPE, FUNC, GRPH, GBLK must come first, in that exact order,
+//   followed by zero or more optional sections (section_count in [LBP_REQUIRED_SECTION_COUNT,
+//   LBP_MAX_SECTION_COUNT]). Known optional sections, in this fixed relative order: GRUP, EXTN.
+//   Each known optional section may appear at most once, and known ones must keep that relative
+//   order (EXTN before GRUP or duplicate GRUP/EXTN is BadDirectory). Any other fourcc after GBLK
+//   is an unknown optional section: it is bounds- and hash-checked like every section, then ignored
+//   (allowing older 1.x readers to skip sections added by newer minor versions). An unknown fourcc
+//   may appear anywhere after GBLK, including between known ones. A required section missing, out
+//   of order, or appearing again after GBLK is BadDirectory.
+//   The writer always writes version_minor = 1 and writes the optional sections it has, in the
+//   known order (GRUP then EXTN), after GBLK. Readers accept any minor version (including 1.0) and
+//   reject a different major version.
+//
+// Required sections:
 //   "STRS" strings: u32 count, u32 ends[count] (exclusive end offset of string i within the
 //          data), then the UTF-8 data. String 0 is always "". Strings are referenced by index.
 //   "TYPE" pin types: u32 count, then per type {u32 name, u32 rgba}. Type ids are positions.
@@ -37,11 +51,20 @@ import logicblocks.types;
 //   "GBLK" graph blocks, one per graph, each:
 //          node_count LbpNode, then pin_count LbpPin (each node's pins contiguous, in node order
 //          and pin order), then edge_count LbpEdge.
-//   "GRUP" groups (optional; present only if some graph has a group to save, and then last):
+//
+// Known optional sections (in relative order after GBLK):
+//   "GRUP" groups (present only if some graph has a group to save):
 //          u32 graph_count (= the GRPH count), then per graph, in GraphId order:
 //          u32 group_count, then per group {u32 title, u32 collapsed (0 / 1), u32 member_count,
 //          u32 members[member_count]} (saved node ids). GroupIds are dense per graph on load.
-//          header.section_count is 5 without GRUP and 6 with it.
+//   "EXTN" host extensions (present only if the project has at least one extension):
+//          u32 count, u32 reserved (0), then count entries of {u32 owner (STRS string index,
+//          nonzero), u32 reserved (0), u64 size}, then the payloads in entry order, each starting
+//          at an 8-byte-aligned offset within the section data (the previous payload is padded with
+//          zero bytes; the first payload starts right after the entry table, which is already
+//          8-aligned). The section size ends at the end of the last payload (no trailing padding
+//          inside `size`; the normal section padding applies after it). Owners are non-empty,
+//          unique, and strictly increasing by byte-wise comparison.
 //
 // Groups: dissolved groups are not saved; members are listed by saved node id in member order,
 // Removed members dropped, and a group left with no member is not saved. Members of a collapsed
@@ -57,16 +80,16 @@ export namespace lb
 {
   inline constexpr char LBP_MAGIC[4] = {'L', 'B', 'P', '1'};
   inline constexpr u16 LBP_VERSION_MAJOR = 1u;
-  inline constexpr u16 LBP_VERSION_MINOR = 0u;
-  inline constexpr u32 LBP_SECTION_COUNT = 5u;           // without GRUP
-  inline constexpr u32 LBP_SECTION_COUNT_WITH_GROUPS = 6u;
+  inline constexpr u16 LBP_VERSION_MINOR = 1u;
+  inline constexpr u32 LBP_REQUIRED_SECTION_COUNT = 5u;
+  inline constexpr u32 LBP_MAX_SECTION_COUNT = 16u;
 
   struct LbpHeader
   {
     char magic[4];         // "LBP1"
     u16 version_major;     // readers reject a different major version
     u16 version_minor;     // readers accept any minor version
-    u32 section_count;     // LBP_SECTION_COUNT or LBP_SECTION_COUNT_WITH_GROUPS
+    u32 section_count;     // [LBP_REQUIRED_SECTION_COUNT, LBP_MAX_SECTION_COUNT]
     u32 flags;             // 0
     u64 file_size;         // total bytes, must equal the buffer size
     u64 directory_hash;    // lbp_hash of the section directory bytes
