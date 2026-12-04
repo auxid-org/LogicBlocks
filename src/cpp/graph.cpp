@@ -310,6 +310,7 @@ namespace lb
     });
 
     m_node_title.push_back(String(desc.title));
+    m_node_key.push_back(String{});
     m_node_template.push_back(desc.template_id);
     m_node_kind.push_back(desc.kind);
     m_node_symbol.push_back(desc.symbol);
@@ -566,6 +567,14 @@ namespace lb
     return true;
   }
 
+  auto Graph::set_node_key(NodeId node, StringView key) -> bool
+  {
+    if (node >= node_count() || is_proxy_node(node))
+      return false;
+    m_node_key[node] = String(key);
+    return true;
+  }
+
   auto Graph::node_count() const noexcept -> u32
   {
     return m_scene.card_count();
@@ -606,6 +615,13 @@ namespace lb
     if (node >= node_count())
       return {};
     return m_node_title[node];
+  }
+
+  auto Graph::node_key(NodeId node) const noexcept -> StringView
+  {
+    if (node >= node_count())
+      return {};
+    return m_node_key[node];
   }
 
   auto Graph::node_template(NodeId node) const noexcept -> TemplateId
@@ -945,6 +961,7 @@ namespace lb
       });
 
       m_node_title.push_back(m_groups[group].title);
+      m_node_key.push_back(String{});
       m_node_template.push_back(INVALID_TEMPLATE);
       m_node_kind.push_back(NodeKind::Group);
       m_node_symbol.push_back(INVALID_SYMBOL);

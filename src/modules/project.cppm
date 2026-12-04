@@ -89,7 +89,10 @@ export namespace lb
                         // or a collapsed value other than 0 / 1
     BadExtensions,      // EXTN: truncated header or entry table, nonzero reserved field, bad / zero /
                         // unsorted / duplicate owner string, nonzero padding between payloads, or a
-                        // payload out of bounds / section size not ending at the last payload (checked last)
+                        // payload out of bounds / section size not ending at the last payload
+    BadKeys,            // KEYS: section too short, graph count other than the GRPH count, a string
+                        // index out of range, node_key_count not 0 and not the graph's node count,
+                        // or bytes left over at the end (checked last)
   };
 
   // Why import_lbg() rejected a .lbg file (the single-graph LBG1 format of earlier LogicBlocks builds).
@@ -164,6 +167,10 @@ public:
     [[nodiscard]] auto find_graph(StringView name) const noexcept -> GraphId;          // INVALID_GRAPH if none
     // A new, empty graph of kind Main. Errors: EmptyName, DuplicateName.
     auto add_graph(StringView name) -> au::ResultT<GraphId, ProjectError>;
+    // A host's key for the graph: any string, "" for none. Works without decoding a lazily loaded
+    // graph. Not part of any undo history.
+    auto set_graph_key(GraphId graph, StringView key) -> bool;                // false for an invalid id
+    [[nodiscard]] auto graph_key(GraphId graph) const noexcept -> StringView; // "" if none or invalid
 
     // --- Functions ---
     [[nodiscard]] auto function_count() const noexcept -> u32;
@@ -232,7 +239,9 @@ public:
     // their encoded block and are decoded on first use (see graph()); otherwise all are decoded
     // now. Each decoded graph's scene is finalized. Undo histories, views and selection start empty.
     // A graph's saved groups (GRUP) are added, and the collapsed ones collapsed, when that graph
-    // is decoded, before its scene is finalized. Extensions (EXTN) are read eagerly even with `lazy`.
+    // is decoded, before its scene is finalized. Extensions (EXTN) and graph keys (KEYS) are read
+    // eagerly even with `lazy`; a lazily loaded graph's node keys are applied when that graph is
+    // decoded, before its scene is finalized.
     static auto load(Span<const u8> bytes, bool lazy = true) -> au::ResultT<au::memory::Box<Project>, LoadError>;
 
     // False while a lazily loaded graph is still encoded (and for an invalid id).
@@ -263,9 +272,11 @@ public:
     //   graphs <count>
     //     <id> "<name>" main
     //     <id> "<name>" function <symbol>
+    //       key "<key>"                    only if the graph has a key
     //       node <id> <builtin|call|entry|return> "<title>" <x> <y> <header rgba>
     //         template "<name>"            only if it has a template
     //         symbol <id>                  only if it has one
+    //         key "<key>"                  only if the node has a key
     //         value <boolean|integer|float|string> "<text>" [error]   only if it has a value type
     //         pin <id> <in|out> "<name>" <type id>   one per pin, in node pin order
     //       edge <id> <source pin> <target pin>
@@ -291,11 +302,13 @@ private:
     struct GraphEntry
     {
       String name;
+      String key;
       GraphKind kind = GraphKind::Main;
       SymbolId symbol = INVALID_SYMBOL;
       au::memory::Box<Graph> graph; // boxed so Graph pointers stay valid as m_graphs grows
       Vec<u8> pending;              // a lazily loaded graph's GBLK block, empty once decoded
       Vec<u8> pending_groups;       // its GRUP entry (u32 group_count onward), empty if none or decoded
+      Vec<u8> pending_keys;         // its KEYS node entries (u32 node_key_count onward), empty if none or decoded
       bool loaded = true;
     };
 
