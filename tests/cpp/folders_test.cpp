@@ -665,11 +665,11 @@ namespace
           "  0 \"Main\" main\n"
           "    folder \"Mathlib/Algebra\"\n"
           "    key \"g:main\"\n"
-          "    node 0 call \"Fn\" 100 50 FF2E6BD9\n";
+          "    node 0 call \"Fn\" 100 50 FF5A73E8\n";
       const StringView expected_fn_hdr =
           "  1 \"Fn\" function 0\n"
           "    folder \"Helpers\\\\1\\n\"\n"
-          "    node 0 entry \"Fn\" 0 0 FF3C9A2E\n";
+          "    node 0 entry \"Fn\" 0 0 FF8AC359\n";
       const StringView expected_root_hdr =
           "  2 \"RootGraph\" main\n"
           "    key \"g:root\"\n";
