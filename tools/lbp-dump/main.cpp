@@ -50,6 +50,8 @@ namespace
       return "BadGroups";
     case LoadError::BadExtensions:
       return "BadExtensions";
+    case LoadError::BadKeys:
+      return "BadKeys";
     }
     return "Unknown";
   }

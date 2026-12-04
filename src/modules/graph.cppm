@@ -74,7 +74,8 @@ export namespace lb
   // its ids are those records' indices (NodeId = card, PinId = marker, EdgeId = connector).
   //
   // Nothing is ever erased: removing a node or edge hides it, so ids stay valid and every removal
-  // can be undone with restore_*. Counts (node_count() etc.) include removed records.
+  // can be undone with restore_*. Counts (node_count() etc.) include removed records. A future
+  // copy/paste must not copy keys (copies start with "").
   //
   // Layout of a node at (x, y) with value type V and its pins in desc order:
   //   card:  (x, y, NODE_WIDTH, compute_node_height(inputs, outputs, V != None))
@@ -122,6 +123,10 @@ public:
     auto set_value(NodeId node, StringView text) -> bool;
     // Changes the title, also of a removed node. True for any valid id, even if the title is unchanged.
     auto set_node_title(NodeId node, StringView title) -> bool;
+    // A host's key for the node: any string, "" for none. LogicBlocks never interprets or checks it
+    // (keys need not be unique). Kept while the node is Removed or Collapsed, so undo and restore
+    // bring it back. Not part of the History (setting a key is not an undoable edit).
+    auto set_node_key(NodeId node, StringView key) -> bool; // false for an invalid id or a proxy node
 
     // --- Counts ---
     [[nodiscard]] auto node_count() const noexcept -> u32;
@@ -135,6 +140,7 @@ public:
     // --- Nodes (an invalid id gives false / empty / INVALID_*) ---
     [[nodiscard]] auto is_node_live(NodeId node) const noexcept -> bool;
     [[nodiscard]] auto node_title(NodeId node) const noexcept -> StringView;
+    [[nodiscard]] auto node_key(NodeId node) const noexcept -> StringView; // "" if none or invalid
     [[nodiscard]] auto node_template(NodeId node) const noexcept -> TemplateId;
     [[nodiscard]] auto node_kind(NodeId node) const noexcept -> NodeKind;     // Builtin if invalid
     [[nodiscard]] auto node_symbol(NodeId node) const noexcept -> SymbolId;   // INVALID_SYMBOL if invalid
@@ -245,6 +251,7 @@ private:
 
     // Per node
     Vec<String> m_node_title;
+    Vec<String> m_node_key;
     Vec<TemplateId> m_node_template;
     Vec<NodeKind> m_node_kind;
     Vec<SymbolId> m_node_symbol;

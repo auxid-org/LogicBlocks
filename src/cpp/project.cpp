@@ -276,6 +276,21 @@ namespace lb
     return id;
   }
 
+  auto Project::set_graph_key(GraphId graph, StringView key) -> bool
+  {
+    if (graph >= m_graphs.size())
+      return false;
+    m_graphs[graph].key = String(key);
+    return true;
+  }
+
+  auto Project::graph_key(GraphId graph) const noexcept -> StringView
+  {
+    if (graph >= m_graphs.size())
+      return {};
+    return m_graphs[graph].key;
+  }
+
   auto Project::function_count() const noexcept -> u32
   {
     return static_cast<u32>(m_functions.size());
@@ -493,6 +508,9 @@ namespace lb
       {
         const Aabb2D rect = g.node_rect(target.old_node);
         const NodeId new_node = add_function_node(g, target.kind, fn, fn_name, signature, rect.min_x, rect.min_y);
+        const String old_key(g.node_key(target.old_node));
+        if (!old_key.empty())
+          (void)g.set_node_key(new_node, old_key);
         if (g.node_group(target.old_node) != INVALID_GROUP)
           (void)g.replace_group_member(target.old_node, new_node);
         g.remove_node(target.old_node, &collected_edges);

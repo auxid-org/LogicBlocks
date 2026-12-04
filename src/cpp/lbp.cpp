@@ -359,8 +359,11 @@ namespace lb
       u64 block_size = 0u;
       u64 block_hash = 0u;
       ParsedGraphBlock block;
+      String key;
       usize grup_start = 0u;
       usize grup_end = 0u;
+      usize keys_start = 0u;
+      usize keys_end = 0u;
     };
 
     struct ParsedFunction
@@ -423,7 +426,7 @@ namespace lb
 
     auto decode_block_into_graph(Graph &g, const NodeLibrary &library, Span<const String> strings,
                                  u32 node_count, u32 pin_count, u32 edge_count, Span<const u8> block,
-                                 Span<const u8> grup_entry) -> void
+                                 Span<const u8> grup_entry, Span<const u8> keys_entry) -> void
     {
       const u8 *nodes_ptr = block.data();
       const u8 *pins_ptr = nodes_ptr + static_cast<usize>(node_count) * sizeof(LbpNode);
@@ -474,6 +477,17 @@ namespace lb
         const NodeId nid = g.add_node(desc).unwrap();
         if (desc.value_type != ValueType::None)
           (void)g.set_value(nid, desc.value);
+      }
+
+      if (!keys_entry.empty())
+      {
+        const u32 node_key_count = read_u32_le(keys_entry.data());
+        for (u32 ni = 0u; ni < node_key_count; ++ni)
+        {
+          const u32 key_idx = read_u32_le(keys_entry.data() + 4u + static_cast<usize>(ni) * 4u);
+          if (key_idx != 0u)
+            (void)g.set_node_key(ni, strings[key_idx]);
+        }
       }
 
       for (u32 ei = 0u; ei < edge_count; ++ei)
@@ -781,7 +795,53 @@ namespace lb
       }
     }
 
-    // 6. STRS section (now all strings have been interned)
+    // 6. Optional KEYS section (before STRS so host keys are interned)
+    bool has_keys_to_save = false;
+    Vec<u8> graph_has_node_keys(gcount, 0u);
+    for (u32 gid = 0u; gid < gcount; ++gid)
+    {
+      if (!m_graphs[gid].key.empty())
+        has_keys_to_save = true;
+      const Graph &g = *m_graphs[gid].graph;
+      for (const NodeId old_nid : remaps[gid].live_nodes)
+      {
+        if (!g.node_key(old_nid).empty())
+        {
+          graph_has_node_keys[gid] = 1u;
+          has_keys_to_save = true;
+          break;
+        }
+      }
+    }
+
+    Vec<u8> keys_sec;
+    if (has_keys_to_save)
+    {
+      append_u32(keys_sec, gcount);
+      for (u32 gid = 0u; gid < gcount; ++gid)
+      {
+        const GraphEntry &ge = m_graphs[gid];
+        const Graph &g = *ge.graph;
+        const GraphRemap &rm = remaps[gid];
+
+        const StringView gkey = ge.key;
+        append_u32(keys_sec, interner.intern(gkey));
+
+        if (graph_has_node_keys[gid] != 0u)
+        {
+          const u32 ncount = static_cast<u32>(rm.live_nodes.size());
+          append_u32(keys_sec, ncount);
+          for (const NodeId old_nid : rm.live_nodes)
+            append_u32(keys_sec, interner.intern(g.node_key(old_nid)));
+        }
+        else
+        {
+          append_u32(keys_sec, 0u);
+        }
+      }
+    }
+
+    // 7. STRS section (now all strings have been interned)
     Vec<u8> strs_sec = interner.serialize();
 
     struct OutSection
@@ -800,6 +860,8 @@ namespace lb
       out_sections.push_back({{'G', 'R', 'U', 'P'}, &grup_sec});
     if (!m_extensions.empty())
       out_sections.push_back({{'E', 'X', 'T', 'N'}, &extn_sec});
+    if (has_keys_to_save)
+      out_sections.push_back({{'K', 'E', 'Y', 'S'}, &keys_sec});
 
     const u32 sec_count = static_cast<u32>(out_sections.size());
     const usize dir_offset = sizeof(LbpHeader);
@@ -884,12 +946,13 @@ namespace lb
         {'G', 'R', 'P', 'H'},
         {'G', 'B', 'L', 'K'},
     };
-    const char known_optional_fourccs[2][4] = {
+    const char known_optional_fourccs[3][4] = {
         {'G', 'R', 'U', 'P'},
         {'E', 'X', 'T', 'N'},
+        {'K', 'E', 'Y', 'S'},
     };
     constexpr u32 OPT_NONE = ~0u;
-    u32 opt_indices[2] = {OPT_NONE, OPT_NONE};
+    u32 opt_indices[3] = {OPT_NONE, OPT_NONE, OPT_NONE};
     u32 next_known_opt = 0u;
 
     for (u32 i = 0u; i < sec_count; ++i)
@@ -906,7 +969,7 @@ namespace lb
           if (fourcc_eq(dir[i].fourcc, required_fourccs[r]))
             return au::fail(LoadError::BadDirectory);
         }
-        for (u32 k = 0u; k < 2u; ++k)
+        for (u32 k = 0u; k < 3u; ++k)
         {
           if (fourcc_eq(dir[i].fourcc, known_optional_fourccs[k]))
           {
@@ -924,6 +987,7 @@ namespace lb
 
     const bool has_grup = (opt_indices[0] != OPT_NONE);
     const bool has_extn = (opt_indices[1] != OPT_NONE);
+    const bool has_keys = (opt_indices[2] != OPT_NONE);
 
     // 3. Section hashes
     Span<const u8> sec_spans[LBP_MAX_SECTION_COUNT];
@@ -1504,7 +1568,52 @@ namespace lb
         return au::fail(LoadError::BadExtensions);
     }
 
-    // 10. Build the Project (validation passed completely).
+    // 10. KEYS validation (checked last, after EXTN)
+    Span<const u8> keys_span;
+    if (has_keys)
+    {
+      keys_span = sec_spans[opt_indices[2]];
+      if (keys_span.size() < 4u)
+        return au::fail(LoadError::BadKeys);
+      const u32 keys_graph_count = read_u32_le(keys_span.data());
+      if (keys_graph_count != graph_count)
+        return au::fail(LoadError::BadKeys);
+
+      usize kpos = 4u;
+      for (u32 gid = 0u; gid < graph_count; ++gid)
+      {
+        if (8u > keys_span.size() - kpos)
+          return au::fail(LoadError::BadKeys);
+        const u32 gkey_idx = read_u32_le(keys_span.data() + kpos);
+        const usize entry_start = kpos + 4u;
+        const u32 node_key_count = read_u32_le(keys_span.data() + entry_start);
+        kpos += 8u;
+
+        if (gkey_idx >= str_count)
+          return au::fail(LoadError::BadKeys);
+        const u32 nc = parsed_graphs[gid].node_count;
+        if (node_key_count != 0u && node_key_count != nc)
+          return au::fail(LoadError::BadKeys);
+        if (static_cast<u64>(node_key_count) * 4ull > keys_span.size() - kpos)
+          return au::fail(LoadError::BadKeys);
+
+        for (u32 ni = 0u; ni < node_key_count; ++ni)
+        {
+          const u32 nkey_idx = read_u32_le(keys_span.data() + kpos);
+          kpos += 4u;
+          if (nkey_idx >= str_count)
+            return au::fail(LoadError::BadKeys);
+        }
+
+        parsed_graphs[gid].key = String(strings[gkey_idx]);
+        parsed_graphs[gid].keys_start = entry_start;
+        parsed_graphs[gid].keys_end = kpos;
+      }
+      if (kpos != keys_span.size())
+        return au::fail(LoadError::BadKeys);
+    }
+
+    // 11. Build the Project (validation passed completely).
     auto proj = au::memory::make_box<Project>();
     proj->m_types = TypeRegistry{};
     for (u32 i = 2u; i < type_count; ++i)
@@ -1524,6 +1633,8 @@ namespace lb
       const bool decode_now = (!lazy || gid == MAIN_GRAPH);
       const Span<const u8> grup_entry =
           has_grup ? Span<const u8>(grup_span.data() + gm.grup_start, gm.grup_end - gm.grup_start) : Span<const u8>{};
+      const Span<const u8> keys_entry =
+          has_keys ? Span<const u8>(keys_span.data() + gm.keys_start, gm.keys_end - gm.keys_start) : Span<const u8>{};
 
       if (decode_now)
       {
@@ -1531,14 +1642,16 @@ namespace lb
         const Span<const u8> blk(gblk_span.data() + static_cast<usize>(gm.block_offset),
                                  static_cast<usize>(gm.block_size));
         decode_block_into_graph(*g, proj->m_library, proj_strings, gm.node_count, gm.pin_count, gm.edge_count, blk,
-                                grup_entry);
+                                grup_entry, keys_entry);
         proj->m_graphs.push_back(GraphEntry{
             .name = gm.name,
+            .key = gm.key,
             .kind = gm.kind,
             .symbol = gm.symbol,
             .graph = std::move(g),
             .pending = {},
             .pending_groups = {},
+            .pending_keys = {},
             .loaded = true,
         });
       }
@@ -1560,13 +1673,19 @@ namespace lb
         if (!grup_entry.empty())
           append_bytes(pending_groups, grup_entry.data(), grup_entry.size());
 
+        Vec<u8> pending_keys;
+        if (!keys_entry.empty())
+          append_bytes(pending_keys, keys_entry.data(), keys_entry.size());
+
         proj->m_graphs.push_back(GraphEntry{
             .name = gm.name,
+            .key = gm.key,
             .kind = gm.kind,
             .symbol = gm.symbol,
             .graph = {},
             .pending = std::move(pending),
             .pending_groups = std::move(pending_groups),
+            .pending_keys = std::move(pending_keys),
             .loaded = false,
         });
       }
@@ -1611,13 +1730,16 @@ namespace lb
     AU_UNSAFE std::memcpy(&ph, ge.pending.data(), sizeof(ph));
     const Span<const u8> blk(ge.pending.data() + sizeof(ph), ge.pending.size() - sizeof(ph));
     const Span<const u8> grup_entry(ge.pending_groups.data(), ge.pending_groups.size());
+    const Span<const u8> keys_entry(ge.pending_keys.data(), ge.pending_keys.size());
     const Span<const String> strings(m_load_strings.data(), m_load_strings.size());
 
     auto g = au::memory::make_box<Graph>(m_types);
-    decode_block_into_graph(*g, m_library, strings, ph.node_count, ph.pin_count, ph.edge_count, blk, grup_entry);
+    decode_block_into_graph(*g, m_library, strings, ph.node_count, ph.pin_count, ph.edge_count, blk, grup_entry,
+                            keys_entry);
     ge.graph = std::move(g);
     ge.pending = Vec<u8>{};
     ge.pending_groups = Vec<u8>{};
+    ge.pending_keys = Vec<u8>{};
     ge.loaded = true;
   }
 
@@ -1727,6 +1849,14 @@ namespace lb
         out.push_back('\n');
       }
 
+      if (!ge.key.empty())
+      {
+        const StringView gkey = ge.key;
+        out.append("    key ");
+        append_escaped_string(out, gkey);
+        out.push_back('\n');
+      }
+
       u32 new_pin_id = 0u;
       for (u32 new_nid = 0u; new_nid < static_cast<u32>(rm.live_nodes.size()); ++new_nid)
       {
@@ -1764,6 +1894,14 @@ namespace lb
         {
           out.append("      symbol ");
           append_u32_dec(out, sym);
+          out.push_back('\n');
+        }
+
+        const StringView nkey = g.node_key(old_nid);
+        if (!nkey.empty())
+        {
+          out.append("      key ");
+          append_escaped_string(out, nkey);
           out.push_back('\n');
         }
 

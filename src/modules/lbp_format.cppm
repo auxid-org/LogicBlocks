@@ -22,15 +22,15 @@ import logicblocks.types;
 // Directory rules:
 //   The five required sections STRS, TYPE, FUNC, GRPH, GBLK must come first, in that exact order,
 //   followed by zero or more optional sections (section_count in [LBP_REQUIRED_SECTION_COUNT,
-//   LBP_MAX_SECTION_COUNT]). Known optional sections, in this fixed relative order: GRUP, EXTN.
+//   LBP_MAX_SECTION_COUNT]). Known optional sections, in this fixed relative order: GRUP, EXTN, KEYS.
 //   Each known optional section may appear at most once, and known ones must keep that relative
-//   order (EXTN before GRUP or duplicate GRUP/EXTN is BadDirectory). Any other fourcc after GBLK
-//   is an unknown optional section: it is bounds- and hash-checked like every section, then ignored
-//   (allowing older 1.x readers to skip sections added by newer minor versions). An unknown fourcc
-//   may appear anywhere after GBLK, including between known ones. A required section missing, out
-//   of order, or appearing again after GBLK is BadDirectory.
+//   order (EXTN before GRUP, KEYS before GRUP/EXTN, or duplicate GRUP/EXTN/KEYS is BadDirectory).
+//   Any other fourcc after GBLK is an unknown optional section: it is bounds- and hash-checked like
+//   every section, then ignored (allowing older 1.x readers to skip sections added by newer minor
+//   versions). An unknown fourcc may appear anywhere after GBLK, including between known ones. A
+//   required section missing, out of order, or appearing again after GBLK is BadDirectory.
 //   The writer always writes version_minor = 1 and writes the optional sections it has, in the
-//   known order (GRUP then EXTN), after GBLK. Readers accept any minor version (including 1.0) and
+//   known order (GRUP, EXTN, KEYS), after GBLK. Readers accept any minor version (including 1.0) and
 //   reject a different major version.
 //
 // Required sections:
@@ -65,6 +65,12 @@ import logicblocks.types;
 //          8-aligned). The section size ends at the end of the last payload (no trailing padding
 //          inside `size`; the normal section padding applies after it). Owners are non-empty,
 //          unique, and strictly increasing by byte-wise comparison.
+//   "KEYS" host keys (present only if some graph or some saved node has a non-empty key):
+//          u32 graph_count (= the GRPH count), then per graph, in GraphId order:
+//          u32 graph_key (STRS index, 0 = none), u32 node_key_count, then node_key_count u32 STRS
+//          indices (0 = none), one per saved node in saved node order. node_key_count is either 0
+//          (no saved node of that graph has a key) or exactly that graph's saved node count (GRPH
+//          node_count).
 //
 // Groups: dissolved groups are not saved; members are listed by saved node id in member order,
 // Removed members dropped, and a group left with no member is not saved. Members of a collapsed
