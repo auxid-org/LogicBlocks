@@ -52,6 +52,8 @@ namespace
       return "BadExtensions";
     case LoadError::BadKeys:
       return "BadKeys";
+    case LoadError::BadFolders:
+      return "BadFolders";
     }
     return "Unknown";
   }

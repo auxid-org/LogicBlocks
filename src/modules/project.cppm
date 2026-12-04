@@ -51,6 +51,7 @@ export namespace lb
     TooManyPins,    // a signature needs more than MAX_PINS_PER_SIDE pins on a side (counting exec)
     InvalidGraph,   // a GraphId out of range
     InvalidSymbol,  // a SymbolId out of range
+    BadFolder,      // a folder path has a leading or trailing '/', or "//"
   };
 
   // What set_signature() did.
@@ -92,7 +93,9 @@ export namespace lb
                         // payload out of bounds / section size not ending at the last payload
     BadKeys,            // KEYS: section too short, graph count other than the GRPH count, a string
                         // index out of range, node_key_count not 0 and not the graph's node count,
-                        // or bytes left over at the end (checked last)
+                        // or bytes left over at the end
+    BadFolders,         // FLDR: section size != 4 + 4 * graph_count, graph_count != GRPH count, a string
+                        // index out of range, or an invalid folder path (checked last)
   };
 
   // Why import_lbg() rejected a .lbg file (the single-graph LBG1 format of earlier LogicBlocks builds).
@@ -171,6 +174,17 @@ public:
     // graph. Not part of any undo history.
     auto set_graph_key(GraphId graph, StringView key) -> bool;                // false for an invalid id
     [[nodiscard]] auto graph_key(GraphId graph) const noexcept -> StringView; // "" if none or invalid
+    // The folder a graph is listed under: "" (the root) or segments joined by '/', e.g. "A/B/C".
+    // A segment is non-empty and contains no '/'. Not part of any undo history. Works without
+    // decoding a lazily loaded graph.
+    auto set_graph_folder(GraphId graph, StringView folder) -> au::ResultT<void, ProjectError>;
+    // InvalidGraph; BadFolder for a leading or trailing '/', or "//".
+    [[nodiscard]] auto graph_folder(GraphId graph) const noexcept -> StringView; // "" if root or invalid
+    // Graphs whose folder is exactly `folder`, in GraphId order.
+    [[nodiscard]] auto graphs_in_folder(StringView folder) const -> Vec<GraphId>;
+    // Names (single segments) of the folders directly inside `folder` that hold at least one graph
+    // somewhere below them, sorted byte-wise ascending, no duplicates. subfolders("") gives the top level.
+    [[nodiscard]] auto subfolders(StringView folder) const -> Vec<String>;
 
     // --- Functions ---
     [[nodiscard]] auto function_count() const noexcept -> u32;
@@ -239,9 +253,9 @@ public:
     // their encoded block and are decoded on first use (see graph()); otherwise all are decoded
     // now. Each decoded graph's scene is finalized. Undo histories, views and selection start empty.
     // A graph's saved groups (GRUP) are added, and the collapsed ones collapsed, when that graph
-    // is decoded, before its scene is finalized. Extensions (EXTN) and graph keys (KEYS) are read
-    // eagerly even with `lazy`; a lazily loaded graph's node keys are applied when that graph is
-    // decoded, before its scene is finalized.
+    // is decoded, before its scene is finalized. Extensions (EXTN), graph keys (KEYS) and graph
+    // folders (FLDR) are read eagerly even with `lazy`; a lazily loaded graph's node keys are
+    // applied when that graph is decoded, before its scene is finalized.
     static auto load(Span<const u8> bytes, bool lazy = true) -> au::ResultT<au::memory::Box<Project>, LoadError>;
 
     // False while a lazily loaded graph is still encoded (and for an invalid id).
@@ -272,6 +286,7 @@ public:
     //   graphs <count>
     //     <id> "<name>" main
     //     <id> "<name>" function <symbol>
+    //       folder "<path>"                only if the graph is in a folder (not "")
     //       key "<key>"                    only if the graph has a key
     //       node <id> <builtin|call|entry|return> "<title>" <x> <y> <header rgba>
     //         template "<name>"            only if it has a template
@@ -303,6 +318,7 @@ private:
     {
       String name;
       String key;
+      String folder;
       GraphKind kind = GraphKind::Main;
       SymbolId symbol = INVALID_SYMBOL;
       au::memory::Box<Graph> graph; // boxed so Graph pointers stay valid as m_graphs grows
@@ -314,6 +330,7 @@ private:
 
     // Decodes a pending graph's block into its Graph (implemented with the .lbp reader).
     auto ensure_loaded(GraphId id) -> void;
+    [[nodiscard]] static auto is_valid_folder(StringView folder) noexcept -> bool;
 
     struct FunctionEntry
     {
