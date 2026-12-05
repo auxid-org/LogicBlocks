@@ -390,4 +390,9 @@ private:
     Vec<String> m_load_strings;       // the STRS table of a lazily loaded file, kept for pending graphs
     bool m_read_only = false;
   };
+
+  // Returns `project.subfolders(folder)[index]`, or empty if `index` is out of range.
+  [[nodiscard]] auto subfolder_at(const Project &project, StringView folder, u32 index) -> String;
+  // Returns `project.graphs_in_folder(folder)[index]`, or INVALID_GRAPH if `index` is out of range.
+  [[nodiscard]] auto folder_graph_at(const Project &project, StringView folder, u32 index) -> GraphId;
 } // namespace lb

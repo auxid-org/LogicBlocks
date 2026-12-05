@@ -60,8 +60,8 @@ public:
     auto wheel(f32 sx, f32 sy, f32 factor) -> void;
 
     // Double-clicking a value node returns its NodeId; a Call node enters its function;
-    // Entry/Return populates usages; a group's proxy node expands the group; empty space adds the
-    // next built-in template and returns INVALID_INDEX.
+    // Entry/Return populates usages; a group's proxy node toggles the group; empty space adds the
+    // next template and returns INVALID_INDEX (does nothing while read-only).
     auto double_click(f32 sx, f32 sy) -> NodeId;
     auto delete_selected() -> void;
     // Editor::group_selection on the active graph ("Group" when `title` is empty).
@@ -77,8 +77,19 @@ public:
 
     // --- Persistence ---
     auto save_project(Vec<u8> &out) -> void;
-    auto load_project(Span<const u8> bytes) -> u32;
+    // Loads `bytes` lazily with optional `host_templates` (Project::load rules).
+    // Returns 0 on success, or 1 + static_cast<u32>(LoadError) on failure. Loaded project starts writable.
+    auto load_project(Span<const u8> bytes, Span<const NodeTemplate> host_templates = {}) -> u32;
     auto import_lbg(Span<const u8> bytes, StringView name) -> u32;
+
+    // --- Read-only & Project ---
+    // Forwards to Project::set_read_only() / Project::is_read_only(). While read-only, edits
+    // (double-click on empty space adding a card, delete, group, ungroup, set_value, undo, redo,
+    // dragging, wiring, import_lbg) do nothing and return their no-op value; navigation, selection,
+    // pan/zoom, and group folding still work.
+    auto set_read_only(bool on) -> void;
+    [[nodiscard]] auto is_read_only() const noexcept -> bool;
+    [[nodiscard]] auto project() const noexcept -> const Project &;
 
     // --- Navigation ---
     auto open_graph(GraphId graph) -> bool;
