@@ -760,4 +760,20 @@ namespace lb
       out.push_back(entry.owner);
     return out;
   }
+
+  auto subfolder_at(const Project &project, StringView folder, u32 index) -> String
+  {
+    const Vec<String> subs = project.subfolders(folder);
+    if (index >= subs.size())
+      return {};
+    return subs[index];
+  }
+
+  auto folder_graph_at(const Project &project, StringView folder, u32 index) -> GraphId
+  {
+    const Vec<GraphId> graphs = project.graphs_in_folder(folder);
+    if (index >= graphs.size())
+      return INVALID_GRAPH;
+    return graphs[index];
+  }
 } // namespace lb

@@ -37,6 +37,14 @@ export interface LogicBlocksModule {
     _lb_graph_count(): number;
     _lb_graph_name(id: number, outPtr: number, cap: number): number;
     _lb_graph_kind(id: number): number;
+    _lb_graph_folder(graph: number, outPtr: number, cap: number): number;
+    _lb_graph_key(graph: number, outPtr: number, cap: number): number;
+    _lb_subfolder_count(folderPtr: number): number;
+    _lb_subfolder_name(folderPtr: number, i: number, outPtr: number, cap: number): number;
+    _lb_folder_graph_count(folderPtr: number): number;
+    _lb_folder_graph(folderPtr: number, i: number): number;
+    _lb_set_read_only(on: number): void;
+    _lb_is_read_only(): number;
     _lb_active_graph(): number;
     _lb_open_graph(id: number): number;
     _lb_back(): number;

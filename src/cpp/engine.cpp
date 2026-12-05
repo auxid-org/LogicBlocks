@@ -168,6 +168,9 @@ namespace lb
 
   auto Engine::add_node_at(f32 wx, f32 wy) -> void
   {
+    if (is_read_only())
+      return;
+
     const u32 tmpl_count = m_project->library().count();
     if (tmpl_count == 0u)
       return;
@@ -236,9 +239,9 @@ namespace lb
     m_project->save(out);
   }
 
-  auto Engine::load_project(Span<const u8> bytes) -> u32
+  auto Engine::load_project(Span<const u8> bytes, Span<const NodeTemplate> host_templates) -> u32
   {
-    auto res = Project::load(bytes, true);
+    auto res = Project::load(bytes, true, host_templates);
     if (res.is_err())
       return 1u + static_cast<u32>(res.unwrap_err());
 
@@ -265,6 +268,23 @@ namespace lb
     const LbgImport rep = res.unwrap();
     (void)open_graph(rep.graph);
     return 0u;
+  }
+
+  auto Engine::set_read_only(bool on) -> void
+  {
+    if (on)
+      m_editor->cancel();
+    m_project->set_read_only(on);
+  }
+
+  auto Engine::is_read_only() const noexcept -> bool
+  {
+    return m_project->is_read_only();
+  }
+
+  auto Engine::project() const noexcept -> const Project &
+  {
+    return *m_project;
   }
 
   auto Engine::save_camera_view() -> void

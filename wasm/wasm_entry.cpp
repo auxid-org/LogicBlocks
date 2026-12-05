@@ -12,12 +12,15 @@
 
 #include <cstdio>
 #include <cstring>
+#include <utility>
 
 #include <emscripten.h>
 #include <webgpu/webgpu.h>
 
 import auxid;
 import logicblocks;
+
+#include "wasm_entry.hpp"
 
 using namespace au;
 using namespace lb;
@@ -27,6 +30,7 @@ namespace
   memory::Box<Engine> g_engine;
   // Canvas2D reads the selector from the surface callback, after lb_initialize returns.
   String g_canvas_selector{};
+  Vec<NodeTemplate> g_host_templates{};
 
   auto create_canvas_surface(void *instance, void *user_data) -> void *
   {
@@ -167,6 +171,63 @@ extern "C"
     return g_engine ? static_cast<u32>(g_engine->graph_kind(id)) : 0u;
   }
 
+  EMSCRIPTEN_KEEPALIVE auto lb_graph_folder(u32 graph, u8 *out, u32 cap) -> u32
+  {
+    if (!g_engine)
+      return copy_string_view({}, out, cap);
+    return copy_string_view(g_engine->project().graph_folder(graph), out, cap);
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_graph_key(u32 graph, u8 *out, u32 cap) -> u32
+  {
+    if (!g_engine)
+      return copy_string_view({}, out, cap);
+    return copy_string_view(g_engine->project().graph_key(graph), out, cap);
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_subfolder_count(const char *folder) -> u32
+  {
+    if (!g_engine || !folder)
+      return 0u;
+    const StringView sv = folder;
+    return static_cast<u32>(g_engine->project().subfolders(sv).size());
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_subfolder_name(const char *folder, u32 i, u8 *out, u32 cap) -> u32
+  {
+    if (!g_engine || !folder)
+      return copy_string_view({}, out, cap);
+    const StringView sv = folder;
+    return copy_string_view(subfolder_at(g_engine->project(), sv, i), out, cap);
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_folder_graph_count(const char *folder) -> u32
+  {
+    if (!g_engine || !folder)
+      return 0u;
+    const StringView sv = folder;
+    return static_cast<u32>(g_engine->project().graphs_in_folder(sv).size());
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_folder_graph(const char *folder, u32 i) -> u32
+  {
+    if (!g_engine || !folder)
+      return INVALID_GRAPH;
+    const StringView sv = folder;
+    return folder_graph_at(g_engine->project(), sv, i);
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_set_read_only(u32 on) -> void
+  {
+    if (g_engine)
+      g_engine->set_read_only(on != 0u);
+  }
+
+  EMSCRIPTEN_KEEPALIVE auto lb_is_read_only() -> u32
+  {
+    return (g_engine && g_engine->is_read_only()) ? 1u : 0u;
+  }
+
   EMSCRIPTEN_KEEPALIVE auto lb_active_graph() -> u32
   {
     return g_engine ? g_engine->active_graph() : INVALID_GRAPH;
@@ -273,7 +334,8 @@ extern "C"
   {
     if (!g_engine || (!bytes && len > 0u))
       return 1u;
-    return g_engine->load_project(Span<const u8>(bytes, len));
+    const Span<const NodeTemplate> host_templates(g_host_templates.data(), g_host_templates.size());
+    return g_engine->load_project(Span<const u8>(bytes, len), host_templates);
   }
 
   EMSCRIPTEN_KEEPALIVE auto lb_import_lbg(const u8 *bytes, u32 len, const char *name) -> u32
@@ -342,8 +404,10 @@ extern "C"
   }
 } // extern "C"
 
-int main()
+namespace lb::wasm
 {
-  auxid::initialize_main_thread();
-  return 0;
-}
+  auto set_host_templates(au::Vec<NodeTemplate> templates) -> void
+  {
+    g_host_templates = std::move(templates);
+  }
+} // namespace lb::wasm

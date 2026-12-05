@@ -105,6 +105,8 @@ emcmake cmake --preset LogicBlocks-wasm32-emscripten
 cmake --build --preset LogicBlocks-wasm32-emscripten --config Release
 ```
 
+To embed LogicBlocks in your own WASM executable, link `LogicBlocks_wasm_entry` (an `OBJECT` library exposing `wasm/` for `#include <wasm_entry.hpp>`) with the same Emscripten link options as `LogicBlocks_wasm` and call `lb::wasm::set_host_templates(...)` at startup before the page invokes `lb_load_project`. All `lb_*` entry exports are preserved, including `lb_graph_folder`, `lb_graph_key`, `lb_subfolder_count`, `lb_subfolder_name`, `lb_folder_graph_count`, `lb_folder_graph`, `lb_set_read_only`, and `lb_is_read_only`.
+
 [CI](.github/workflows/ci.yaml) runs on every push and pull request to `main`. It builds with Clang on Linux x64 (and runs the tests), with MSVC on Windows x64 and with Emscripten for WebAssembly, each at C++20 and C++23. It also lints and builds the web sandbox and checks `AI-Human-Map.md`.
 
 ## Who wrote what

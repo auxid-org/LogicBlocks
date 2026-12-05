@@ -40,10 +40,34 @@ set_target_properties(LogicBlocks PROPERTIES CXX_SCAN_FOR_MODULES ON)
 if(EMSCRIPTEN)
     target_compile_options(LogicBlocks PUBLIC -msimd128)
 
-    add_executable(LogicBlocks_wasm
+    # Reusable WebAssembly entry: built as an OBJECT library so every EMSCRIPTEN_KEEPALIVE export
+    # in wasm_entry.cpp is kept by the linker in downstream executables.
+    #
+    # How another app's WASM executable reuses it:
+    #   add_executable(my_app main.cpp)
+    #   set_target_properties(my_app PROPERTIES CXX_SCAN_FOR_MODULES ON SUFFIX ".mjs")
+    #   target_link_libraries(my_app PRIVATE LogicBlocks_wasm_entry)
+    #   # Copy the Emscripten link options from LogicBlocks_wasm below (MODULARIZE, NO_EXIT_RUNTIME, etc.).
+    #
+    # In main.cpp:
+    #   import logicblocks;
+    #   #include <wasm_entry.hpp>
+    #   int main() {
+    #     au::auxid::initialize_main_thread();
+    #     lb::wasm::set_host_templates(my_templates); // runs before JS calls lb_load_project
+    #     return 0;
+    #   }
+    add_library(LogicBlocks_wasm_entry OBJECT
         "${LogicBlocks_ROOT}/wasm/wasm_entry.cpp"
     )
-    target_link_libraries(LogicBlocks_wasm PRIVATE LogicBlocks)
+    target_link_libraries(LogicBlocks_wasm_entry PUBLIC LogicBlocks)
+    target_include_directories(LogicBlocks_wasm_entry PUBLIC "${LogicBlocks_ROOT}/wasm")
+    set_target_properties(LogicBlocks_wasm_entry PROPERTIES CXX_SCAN_FOR_MODULES ON)
+
+    add_executable(LogicBlocks_wasm
+        "${LogicBlocks_ROOT}/wasm/wasm_main.cpp"
+    )
+    target_link_libraries(LogicBlocks_wasm PRIVATE LogicBlocks_wasm_entry)
     set_target_properties(LogicBlocks_wasm PROPERTIES
         CXX_SCAN_FOR_MODULES ON
         SUFFIX ".mjs"
