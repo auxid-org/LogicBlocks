@@ -105,6 +105,15 @@
       }
     },
     {
+      "name": "LogicBlocks-arm64-darwin",
+      "displayName": "LogicBlocks macOS ARM64 (Homebrew LLVM Clang)",
+      "inherits": "arm64-darwin",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/libauxid/cmake/toolchains/arm64-darwin-clang.cmake"
+      }
+    },
+    {
       "name": "LogicBlocks-wasm32-emscripten",
       "displayName": "LogicBlocks WebAssembly (Emscripten)",
       "inherits": "wasm32-emscripten",
@@ -158,6 +167,10 @@
     {
       "name": "LogicBlocks-arm64-windows",
       "configurePreset": "LogicBlocks-arm64-windows"
+    },
+    {
+      "name": "LogicBlocks-arm64-darwin",
+      "configurePreset": "LogicBlocks-arm64-darwin"
     },
     {
       "name": "LogicBlocks-wasm32-emscripten",
@@ -216,6 +229,14 @@
     {
       "name": "LogicBlocks-wasm32-emscripten",
       "configurePreset": "LogicBlocks-wasm32-emscripten",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "LogicBlocks-arm64-darwin",
+      "configurePreset": "LogicBlocks-arm64-darwin",
       "configuration": "Release",
       "output": {
         "outputOnFailure": true
