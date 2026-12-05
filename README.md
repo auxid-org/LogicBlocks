@@ -96,7 +96,7 @@ cmake --build --preset LogicBlocks-x64-linux --config Release
 ctest --preset LogicBlocks-x64-linux
 ```
 
-On Windows use the `LogicBlocks-x64-windows-msvc` preset. [CMakePresets.json](CMakePresets.json) also has presets for ARM64, GCC and MinGW.
+On Windows use the `LogicBlocks-x64-windows-msvc` preset. On an Apple Silicon Mac use `LogicBlocks-arm64-darwin`: it needs Homebrew LLVM (`brew install llvm ninja`), because AppleClang can't build C++20 modules, and the Vulkan SDK (installed system-wide by its installer; otherwise set `VULKAN_SDK` to its `macOS` folder). [CMakePresets.json](CMakePresets.json) also has presets for ARM64, GCC and MinGW.
 
 ### WebAssembly / WebGPU (Emscripten)
 

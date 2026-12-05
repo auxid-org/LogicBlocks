@@ -8,9 +8,9 @@ This file records which parts of LogicBlocks were written by people and which by
 
 | | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Gemini 4 Hydrogen + Claude Opus 5.5 | Claude Opus 5.5 + Gemini 4 Hydrogen | All AI |
 | --- | --- | --- | --- | --- | --- | --- |
-| Whole repository, 22,020 lines | **5.9%** | 7.7% | 0.0% | 10.8% | 75.6% | **94.1%** |
+| Whole repository, 22,041 lines | **5.9%** | 7.8% | 0.0% | 10.8% | 75.6% | **94.1%** |
 | Library only, 7,811 lines | **1.7%** | 11.1% | 0.0% | 12.9% | 74.3% | **98.3%** |
-| AI commits | | 25 | 2 | 2 | 19 | 48 |
+| AI commits | | 26 | 2 | 2 | 19 | 49 |
 
 The first commit marked as AI is from 2026-12-03. Percentages are rounded and may not add up to exactly 100.
 
@@ -24,10 +24,10 @@ These numbers follow moved and copied lines back to their source. Without that, 
 | WebAssembly entry | 291 | 75 (25.8%) | 51 (17.5%) | 0 (0.0%) | 0 (0.0%) | 165 (56.7%) | 0 of 1 |
 | Examples | 1,200 | 450 (37.5%) | 95 (7.9%) | 0 (0.0%) | 0 (0.0%) | 655 (54.6%) | 9 of 14 |
 | Tests | 11,403 | 132 (1.2%) | 203 (1.8%) | 0 (0.0%) | 1,351 (11.8%) | 9,717 (85.2%) | 0 of 20 |
-| Build files and presets | 420 | 340 (81.0%) | 18 (4.3%) | 0 (0.0%) | 11 (2.6%) | 51 (12.1%) | 1 of 7 |
+| Build files and presets | 441 | 346 (78.5%) | 33 (7.5%) | 0 (0.0%) | 11 (2.5%) | 51 (11.6%) | 0 of 7 |
 | CI, tools and config | 814 | 163 (20.0%) | 383 (47.1%) | 0 (0.0%) | 0 (0.0%) | 268 (32.9%) | 6 of 10 |
 | README and docs | 81 | 0 (0.0%) | 81 (100.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 of 1 |
-| **Total** | 22,020 | 1,295 (5.9%) | 1,695 (7.7%) | 0 (0.0%) | 2,372 (10.8%) | 16,658 (75.6%) | 16 of 80 |
+| **Total** | 22,041 | 1,301 (5.9%) | 1,710 (7.8%) | 0 (0.0%) | 2,372 (10.8%) | 16,658 (75.6%) | 15 of 80 |
 
 ## Files with AI-written lines
 
@@ -107,6 +107,7 @@ Each count is the number of lines that survive today. The few human lines in fil
 | File | Lines | Human | Claude Opus 5.5 | Gemini 4 Neon + Claude Opus 5.5 | Gemini 4 Hydrogen + Claude Opus 5.5 | Claude Opus 5.5 + Gemini 4 Hydrogen |
 | --- | --- | --- | --- | --- | --- | --- |
 | [CMakeLists.txt](CMakeLists.txt) | 30 | 26 (87%) | 0 | 0 | 0 | 4 |
+| [CMakePresets.json](CMakePresets.json) | 249 | 234 (94%) | 15 | 0 | 0 | 0 |
 | [bench/CMakeLists.txt](bench/CMakeLists.txt) | 18 | 0 (0%) | 0 | 0 | 0 | 18 |
 | [cmake/find_deps.cmake](cmake/find_deps.cmake) | 34 | 26 (76%) | 8 | 0 | 0 | 0 |
 | [src/CMakeLists.txt](src/CMakeLists.txt) | 69 | 47 (68%) | 9 | 0 | 7 | 6 |
@@ -140,7 +141,6 @@ AI commits changed these files too, but none of their lines survive:
 The AI licence header commit added the header to some of these. Nothing else in them has an AI commit.
 
 - **Examples:** `examples/sandbox/.gitignore`, `examples/sandbox/.oxlintrc.json`, `examples/sandbox/README.md`, `examples/sandbox/index.html`, `examples/sandbox/package.json`, `examples/sandbox/src/index.css`, `examples/sandbox/tsconfig.app.json`, `examples/sandbox/tsconfig.json`, `examples/sandbox/tsconfig.node.json`
-- **Build files and presets:** `CMakePresets.json`
 - **CI, tools and config:** `.clang-format`, `.clang-tidy`, `.gitignore`, `.gitmodules`, `.vscode/settings.json`, `.vscode/tasks.json`
 
 ## AI commits
@@ -149,6 +149,7 @@ Commits that only change this file are left out.
 
 | Commit | Date | Model | Author | Subject |
 | --- | --- | --- | --- | --- |
+| `8d744b4` | 2026-12-05 | Claude Opus 5.5 | Claude | [MAINTAIN]: Add A macOS ARM64 Preset |
 | `48fc26d` | 2026-12-05 | Claude Opus 5.5 + Gemini 4 Hydrogen | Claude | [SRC]: Keep Host Templates Through Save And Load |
 | `8cd591d` | 2026-12-05 | Claude Opus 5.5 | Claude | [TEST]: Use The New Header Colours In The Folders Test |
 | `f308939` | 2026-12-05 | Claude Opus 5.5 + Gemini 4 Hydrogen | Claude | [SRC]: Add Read-Only Mode |
