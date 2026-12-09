@@ -111,7 +111,7 @@ To embed LogicBlocks in your own WASM executable, link `LogicBlocks_wasm_entry` 
 
 ## Who wrote what
 
-[AI-Human-Map.md](AI-Human-Map.md) records which parts of LogicBlocks were written by people and which by AI, with the model named for each part. Run `python3 tools/authorship_map.py` when you change the code. CI checks it.
+[AI-Human-Map.md](AI-Human-Map.md) records how much of the code in each area of LogicBlocks was written by AI and how much by IASoft engineers. Run `python3 tools/authorship_map.py` when you change the code. CI checks it.
 
 ## License
 
